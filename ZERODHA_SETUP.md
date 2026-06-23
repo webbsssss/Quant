@@ -30,8 +30,27 @@ already git-ignored — never commit secrets):
 ```bash
 ZERODHA_API_KEY=your_api_key
 ZERODHA_API_SECRET=your_api_secret
-ZERODHA_TOTP=your_totp_secret   # optional, for automated login
+ZERODHA_ACCESS_TOKEN=your_access_token   # REQUIRED for live; pre-generated (see 3b)
+ZERODHA_TOTP=your_totp_secret            # optional
 ```
+
+### 3b. Generate the access token (one-time per session)
+
+Kite issues a **session access token** via an interactive login that cannot be
+automated headlessly, so you generate it once and pass it in (the long-lived-token
+model, like Dhan). With `kiteconnect` installed:
+
+```python
+from kiteconnect import KiteConnect
+kite = KiteConnect(api_key="your_api_key")
+print(kite.login_url())                      # 1) open this URL, log in, copy request_token
+data = kite.generate_session("REQUEST_TOKEN", api_secret="your_api_secret")
+print(data["access_token"])                  # 2) set this as ZERODHA_ACCESS_TOKEN
+```
+
+The adapter uses this token directly. If `ZERODHA_ACCESS_TOKEN` is absent, both the
+adapter and the CLI **refuse with a clear error** rather than returning a
+placeholder that would fail at order time.
 
 ## 4. Smoke-test the wiring (no real credentials needed)
 
@@ -73,12 +92,15 @@ streamlit run dashboard_app.py      # research view (backtest evidence + validat
 
 ## Honest status / caveats
 
-- **Access-token exchange is manual.** Kite Connect requires an interactive
-  `request_token -> access_token` login each session. The bundled `ZerodhaAdapter`
-  initialises the client and validates the API key, but it does **not** automate the
-  browser login — you must complete the Kite login flow and supply the resulting
-  access token. Until that is wired, prefer **paper** for testing, or use **Dhan**
-  (long-lived token, see `DHAN_SETUP.md`) for a simpler end-to-end live path.
+- **Access-token exchange is manual (by Kite's design), but now wired.** Kite
+  issues the session token via an interactive `request_token -> access_token`
+  login that cannot be automated headlessly. The adapter uses a **pre-generated**
+  token (`ZERODHA_ACCESS_TOKEN`, step 3b), so live routing works end-to-end - the
+  same long-lived-token model as Dhan. If the token is missing, the adapter and
+  CLI refuse loudly instead of returning a placeholder.
+- **Post-trade reconciliation:** after a live cycle the engine re-reads broker
+  positions and compares them to the intended target, logging any per-name drift
+  (unfilled / partial / stale) so fills that didn't match intent are caught.
 - **Safety gates always apply:** dry-run default, file-based kill switch, and order
   caps in the execution engine. Money in/out is manual (brokers expose no payout API).
 - **Never commit `.env` or any credential file.** `.env`, `*.key`, and

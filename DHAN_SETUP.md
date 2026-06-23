@@ -80,6 +80,9 @@ python main.py --withdraw 10000 --trade-universe midsmall     # record a manual 
 
 - **Safety gates always apply:** dry-run default, file-based kill switch, and order
   caps in the execution engine. Live routing is refused without `--i-understand-live`.
+- **Post-trade reconciliation:** after a live cycle the engine re-reads broker
+  positions and compares them to the intended target, logging any per-name drift
+  (unfilled / partial / stale) so you can verify fills matched intent.
 - **Symbol -> security_id mapping:** Dhan orders are placed by `security_id`, resolved
   via the Dhan scrip master. A symbol with no mapping is skipped with a clear message.
 - **Never commit `.env` or any credential file.** `.env` and `*.key` are git-ignored.
