@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: lint + test (py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # TA-Lib is an optional NATIVE accelerator. The code falls back to the
+          # pure-Python pandas_ta (a hard dependency) when it is absent, so CI
+          # installs everything except TA-Lib first, then attempts TA-Lib
+          # best-effort so a missing native wheel never fails the build.
+          grep -ivE '^[[:space:]]*ta-lib' requirements.txt > ci-requirements.txt
+          pip install -r ci-requirements.txt
+          pip install ruff==0.15.18
+          pip install "TA-Lib==0.6.8" || echo "TA-Lib native build unavailable; pandas_ta fallback is active."
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Run test suite
+        run: python -m pytest tests/ -q
