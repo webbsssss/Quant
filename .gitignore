@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Virtual envs
+venv/
+.venv/
+env/
+
+# Secrets / local config
+.env
+*.key
+zerodha_token.json
+
+# Logs
+*.log
+
+# Trained model binaries (re-trainable)
+models/
+
+# Re-fetchable data caches (not source). The forward record (data/live) and
+# evidence artifacts (data/results) are tracked deliberately.
+data/stocks/
+data/features/
+data/macro/
+data/sentiment/
+data/fundamentals/
+data/universe/
+data/trading_log.db
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db

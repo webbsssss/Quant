@@ -1,0 +1,17 @@
+[server]
+headless = true
+# CORS / XSRF left at their secure defaults (both enabled). The previous
+# `enableCORS = false` + `enableXsrfProtection = false` combination is meant for
+# reverse-proxy deployments and can stop the websocket from connecting on a
+# plain localhost session, which shows up as a blank page.
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"
+primaryColor = "#f97316"
+backgroundColor = "#0f172a"
+secondaryBackgroundColor = "#1e293b"
+textColor = "#e2e8f0"
+font = "monospace"

@@ -1,0 +1,57 @@
+{
+  "rf_annual": 0.065,
+  "performance": [
+    {
+      "name": "Cross-sectional (top 20%)",
+      "cagr": 0.24833220117625143,
+      "volatility": 0.14668300562874914,
+      "sharpe": 1.249853044600548,
+      "sortino": 1.4026903233382884,
+      "max_drawdown": -0.29504945367841817,
+      "calmar": 0.841662975749533,
+      "positive_day_rate": 0.6034953577280174,
+      "n_periods": 1831
+    },
+    {
+      "name": "Buy&Hold NIFTY 50",
+      "cagr": 0.11266380108446916,
+      "volatility": 0.17573342653174923,
+      "sharpe": 0.27122785929322263,
+      "sortino": 0.3248679755213977,
+      "max_drawdown": -0.38439852452742107,
+      "calmar": 0.29309113822166166,
+      "positive_day_rate": 0.5402739726027397,
+      "n_periods": 1825
+    },
+    {
+      "name": "Equal-weight B&H (universe)",
+      "cagr": 0.19969920526561546,
+      "volatility": 0.1877869372084899,
+      "sharpe": 0.7172980574046323,
+      "sortino": 0.8240016078962068,
+      "max_drawdown": -0.3768217488759745,
+      "calmar": 0.5299566860493066,
+      "positive_day_rate": 0.5816493719279082,
+      "n_periods": 1831
+    }
+  ],
+  "deflated_sharpe": {
+    "sharpe_annual": 1.143738177994448,
+    "sharpe_per_period": 0.07204873295103421,
+    "sr_star_per_period": 0.003682894610930135,
+    "n_trials": 5,
+    "skew": -1.6465648961416413,
+    "kurtosis": 20.87444491477052,
+    "psr": 0.9980185454694629,
+    "deflated_sharpe": 0.9968698523250333,
+    "n_periods": 1831
+  },
+  "pbo": {
+    "pbo": 0.8214285714285714,
+    "n_configs": 5,
+    "n_splits": 10,
+    "n_combinations": 252,
+    "logits": [],
+    "median_logit": -0.6931471805599454
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "rf_annual": 0.065,
+  "performance": [
+    {
+      "name": "Strategy (thr=0.01)",
+      "cagr": -0.033474116904147366,
+      "volatility": 0.025841517593226157,
+      "sharpe": -3.810694033308648,
+      "sortino": -4.497831223911783,
+      "max_drawdown": -0.08590622427891033,
+      "calmar": -0.38965880743946446,
+      "positive_day_rate": 0.29043478260869565,
+      "n_periods": 575
+    },
+    {
+      "name": "Buy&Hold NIFTY 50",
+      "cagr": 0.04436802293673359,
+      "volatility": 0.13878162959621831,
+      "sharpe": -0.14866504394922178,
+      "sortino": -0.20103138535682827,
+      "max_drawdown": -0.15766678303740575,
+      "calmar": 0.281403743274241,
+      "positive_day_rate": 0.5235602094240838,
+      "n_periods": 573
+    },
+    {
+      "name": "Equal-weight B&H (universe)",
+      "cagr": -0.014356933247812731,
+      "volatility": 0.14562508516741096,
+      "sharpe": -0.5449399954450417,
+      "sortino": -0.8068241901937615,
+      "max_drawdown": -0.2186631518651804,
+      "calmar": -0.06565776229487758,
+      "positive_day_rate": 0.49391304347826087,
+      "n_periods": 575
+    },
+    {
+      "name": "Momentum baseline",
+      "cagr": -0.007726210462615235,
+      "volatility": 0.024342802198306045,
+      "sharpe": -2.9875858116152325,
+      "sortino": -3.0132874339878395,
+      "max_drawdown": -0.03723121905150857,
+      "calmar": -0.20751967460227916,
+      "positive_day_rate": 0.25043478260869567,
+      "n_periods": 575
+    }
+  ],
+  "deflated_sharpe": {
+    "sharpe_annual": -3.819892750192073,
+    "sharpe_per_period": -0.24063062504635244,
+    "sr_star_per_period": 0.020411061832584527,
+    "n_trials": 5,
+    "skew": 0.8016660544150638,
+    "kurtosis": 18.777974343868465,
+    "psr": 8.4548045766641e-07,
+    "deflated_sharpe": 1.0329834314296278e-07,
+    "n_periods": 575
+  },
+  "pbo": {
+    "pbo": 0.5436507936507936,
+    "n_configs": 5,
+    "n_splits": 10,
+    "n_combinations": 252,
+    "logits": [],
+    "median_logit": 0.0
+  }
+}

@@ -1,0 +1,196 @@
+# Quantitative Trading System - Project Overview & Talking Points
+
+A systematic equity strategy for the Indian market, built on free data, with an
+emphasis on **leakage-free evaluation** and **honest reporting** rather than
+headline returns.
+
+---
+
+## 1. Architecture (data -> decision -> execution)
+
+```
+                          ┌─────────────────────────────────────────────┐
+   FREE DATA SOURCES      │                 PIPELINE                      │
+   ─────────────────      │                                               │
+   yfinance (OHLCV) ─────->│  data_collection.py   -> data/stocks/*.csv     │
+   ^NSEI (index)    ─────->│                         data/macro/*.csv      │
+   Google News RSS  ─────->│  news_sentiment.py    -> data/sentiment/*.csv  │ (point-in-time, append-only)
+                          │                                               │
+                          │  FEATURES & FACTORS                           │
+                          │  feature_engineering.py, factors.py           │
+                          │  cross_sectional.py  (momentum / low-vol /    │
+                          │     residual momentum / sector-neutral)       │
+                          │                                               │
+                          │  EVALUATION (the core contribution)           │
+                          │  walk_forward.py     (embargoed OOS)          │
+                          │  backtesting.py      (next-open fills, costs) │
+                          │  execution_costs.py  (impact + Indian taxes)  │
+                          │  benchmark.py        (Deflated Sharpe, PBO)   │
+                          │  survivorship.py     (bias bounding)          │
+                          │  tearsheet.py        (charts + stability)     │
+                          │                                               │
+                          │  FORWARD VALIDATION & EXECUTION               │
+                          │  live_tracker.py     (timestamped signal log) │
+                          │  execution_engine.py (orders + safety gates)  │
+                          │  broker_adapter.py   (paper / Zerodha)        │
+                          │  treasury.py         (capital ledger / P&L)   │
+                          └─────────────────────────────────────────────┘
+                                 main.py = CLI orchestrator
+```
+
+**One-line data flow:** collect prices -> rank stocks cross-sectionally each
+month -> build a vol-targeted portfolio -> backtest with realistic costs and
+no look-ahead -> validate with DSR/PBO -> log forward signals -> execute (paper)
+-> account for profit.
+
+---
+
+## 2. Headline results (net of costs; 2019-01 -> 2026-06)
+
+| Strategy | CAGR | Sharpe | Max DD | Deflated Sharpe | PBO |
+|---|---|---|---|---|---|
+| **Large/mid-cap** (residual mom + low-vol, sector-neutral) | 14.6% | 0.54 | -31% | 81% | 16% |
+| **Mid/small-cap** (residual momentum) | 24.8% | 1.25 | -30% | 99% | (see note) |
+| _Benchmark: Buy & Hold NIFTY 50_ | 11.3% | 0.27 | -38% | - | - |
+| _Benchmark: Equal-weight universe_ | 20.0% | 0.72 | -37% | - | - |
+
+**Honest interpretation:**
+- Large caps: beats NIFTY *risk-adjusted* but **does not beat equal-weight** ->
+  this is **risk-managed beta**, not stock-selection skill. A market-neutral
+  long/short of the same factors shows ~zero alpha.
+- Mid/small caps: beats equal-weight on a risk-adjusted basis, but a
+  sector-attribution test (section 5) shows this is **mostly sector/size allocation
+  plus risk control, not within-sector stock selection**: sector-neutralizing
+  the scores drops the long-only Sharpe from 1.25 to ~0.74 - essentially the
+  equal-weight benchmark (0.72). A within-sector selection alpha survives
+  (sector-neutral long/short Sharpe ~0.30) but is **marginal and
+  regime-dependent** (negative in one of three sub-periods). Returns are also
+  inflated by survivorship (see section 5).
+
+---
+
+## 3. Cheat-sheet - definitions you must be able to explain
+
+- **Cross-sectional strategy:** rank all stocks against each other each month;
+  hold the top quantile. (Easier and more stable than predicting one stock's
+  absolute return.)
+- **Momentum (12-1):** trailing 12-month return, skipping the most recent month.
+- **Residual (idiosyncratic) momentum:** momentum of the part of returns *not*
+  explained by the market (regress returns on the index, keep the residual).
+  Strips out market beta so the signal is closer to genuine selection.
+- **Low-volatility factor:** prefer stocks with lower trailing volatility
+  (a documented anomaly: low-vol stocks earn better risk-adjusted returns).
+- **Sector-neutral:** subtract each sector's mean score before ranking, so the
+  book doesn't just bet on whichever sector ran.
+- **Vol targeting:** scale exposure so the portfolio's volatility ~ a target
+  (12%), de-risking when markets get turbulent.
+- **Walk-forward + embargo:** retrain/rank on the past, test on the future;
+  leave a gap (embargo >= the label horizon) so labels don't leak across the seam.
+- **Sharpe ratio:** (return - risk-free) / volatility. We use the 6.5% Indian
+  10-yr yield as risk-free, so a strategy that merely matches it scores ~0.
+- **Deflated Sharpe Ratio (DSR):** probability the *true* Sharpe is > 0 after
+  adjusting for non-normal returns **and** the number of strategy variants tried
+  (a high Sharpe found after many trials is worth less). Higher = better.
+- **Probability of Backtest Overfitting (PBO):** via combinatorially symmetric
+  cross-validation - how often the configuration that looks best in-sample lands
+  below the median out-of-sample. Lower = better (<50%, ideally <20%).
+- **Survivorship bias:** using today's surviving stocks over history excludes
+  ones that crashed/delisted, inflating returns.
+
+---
+
+## 4. The three look-ahead bugs I found and fixed (emphasise this)
+
+1. **Walk-forward embargo mismatch:** labels span 20 *trading rows* forward, but
+   the embargo was applied in *calendar days* (~14 trading days) - so the last
+   training labels leaked into the test window. Fixed by measuring the embargo
+   in trading rows and forcing `embargo >= horizon`.
+2. **Same-bar fill:** signals are computed from a bar's *close*, but the backtest
+   was also *trading* at that same close - impossible in reality. Fixed by
+   filling at the **next bar's open**.
+3. **Cost realism:** the default path used a flat 1 bp slippage; wired in a
+   square-root market-impact model + full Indian regulatory costs (STT, stamp
+   duty, exchange, SEBI, GST).
+
+Each fix *lowered* the reported performance - which is the point: the earlier
+numbers were partly fictional.
+
+---
+
+## 5. Limitations (state these before the professor does)
+
+- **The midcap edge is mostly allocation, not selection.** A sector-attribution
+  test (`data/results/SECTOR_ATTRIBUTION.md`) shows sector-neutralizing the
+  scores collapses the long-only Sharpe from 1.25 to ~0.74 (~ equal-weight 0.72).
+  The reliable edge is sector/size tilt + risk control (momentum/low-vol); pure
+  within-sector stock-selection skill is weak (sector-neutral long/short Sharpe
+  ~0.30, negative in one of three sub-periods). Sector-neutralization is *not*
+  the default because the tilt is beneficial here, but the attribution is
+  disclosed so the edge is not overstated as selection alpha.
+- **Survivorship:** midcap absolute returns are inflated. Stress test shows the
+  edge over NIFTY survives a 6%/yr haircut, but the edge over equal-weight only
+  survives ~3%/yr (empirical small-cap bias is 1-4%/yr). The *relative* edge is
+  robust (phantom-delisting test); absolute magnitude needs paid point-in-time
+  data to confirm.
+- **Live track record is young:** the forward out-of-sample log began
+  2026-06-19 and is accruing; it must build up before real capital is justified.
+- **Capacity:** midcap liquidity limits deployable size.
+- **Free data:** no point-in-time fundamentals, no historical news archive - so
+  quality/value factors and news-sentiment alpha can't be *backtested* honestly
+  (the sentiment pipeline runs live and accrues forward instead).
+
+---
+
+## 6. Reproduce everything (one command each)
+
+```bash
+# Honest evaluation + tearsheet + caveats
+python main.py --evidence-pack --evidence-universe midsmall --start-date 2019-01-01 --end-date 2026-06-01
+
+# Survivorship-bias bound (haircut sweep + phantom delistings)
+python main.py --survivorship --start-date 2019-01-01 --end-date 2026-06-01
+
+# Forward out-of-sample signal logging (run daily)
+python main.py --live-update --live-universe midsmall
+
+# Paper trading workflow
+python main.py --deposit 500000 --live-trade --trade-universe midsmall   # dry-run plan
+python main.py --live-trade --trade-universe midsmall --execute          # paper fills
+python main.py --profit-report --trade-universe midsmall
+
+# Test suite
+python -m pytest tests/ -q
+```
+
+Artifacts land in `data/results/` (EVIDENCE_*.md, tearsheet_*.png, SURVIVORSHIP.md)
+and `data/live/<universe>/` (signals_log.csv, LIVE_TRACK_RECORD.md, ledger.json).
+
+---
+
+## 7. Likely questions -> short answers
+
+- **Is it overfit?** Walk-forward + embargo, DSR (accounts for trials), PBO
+  (combinatorial CV), sub-period stability, and a forward log. The large-cap PBO
+  is 16%; for midcaps the quantile choice is unstable (PBO high). The long-only
+  outperformance is real but, per the sector-attribution test, comes mostly from
+  sector/size allocation rather than within-sector selection.
+- **How do you prevent look-ahead?** Three fixes in section 4, plus factor scores use
+  only data up to each rebalance date.
+- **Why does it beat the market?** Risk-managed beta (large caps) + a
+  sector/size allocation tilt with strong risk control (midcaps). Within-sector
+  stock-selection alpha is weak; the edge is disciplined factor allocation,
+  bounded by survivorship.
+- **Can it auto-transfer profit to a bank?** No - SEBI/AML rules give brokers no
+  withdrawal API; the system computes withdrawable profit and prints the manual
+  steps.
+- **Is it deployable?** The execution engine is validated on paper with safety
+  gates (dry-run default, kill-switch, order caps); real money is intentionally
+  gated until the forward record validates the strategy.
+
+---
+
+## 8. Future work
+Point-in-time / delisting-inclusive data (removes survivorship); LLM-based
+extraction of features from filings/transcripts (the sentiment pipeline is the
+scaffold); meta-labeling to size signals; and accruing the live forward record.
+```
