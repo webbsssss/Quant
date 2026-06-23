@@ -189,3 +189,113 @@ def load_ohlcv(symbol: str, base: Optional[str] = None,
         return df.tail(lookback_days)
     except Exception:
         return pd.DataFrame()
+
+
+# ------------------------------------------------------------------ #
+# Live quotes (Dhan when configured, else yfinance, else cached close)
+# ------------------------------------------------------------------ #
+
+_QUOTE_TTL_SECONDS = 20
+_quote_cache: dict = {}
+
+
+def _dhan_creds():
+    """Return (client_id, access_token) from the environment, or None."""
+    cid = os.environ.get("DHAN_CLIENT_ID")
+    tok = os.environ.get("DHAN_ACCESS_TOKEN")
+    return (cid, tok) if (cid and tok) else None
+
+
+def _cached_close(symbol: str, base: Optional[str] = None) -> Optional[float]:
+    df = load_ohlcv(symbol, base=base, lookback_days=2)
+    if df.empty or "Close" not in df.columns:
+        return None
+    return float(df["Close"].iloc[-1])
+
+
+def _quotes_from_dhan(symbols: List[str]) -> dict:
+    """Live LTPs via the Dhan adapter. Empty dict if creds/SDK unavailable."""
+    creds = _dhan_creds()
+    if not creds:
+        return {}
+    try:
+        from .broker_adapter import get_broker_adapter, BrokerCredentials, Exchange
+        adapter = get_broker_adapter("dhan")
+        bc = BrokerCredentials(api_key=creds[1], api_secret="", client_id=creds[0],
+                               environment="live")
+        token = adapter.authenticate(bc)
+        out = {}
+        for sym in symbols:
+            ltp = adapter.get_ltp(bc, token, sym, Exchange.NSE)
+            if ltp:
+                out[sym] = {"ltp": float(ltp), "source": "dhan"}
+        return out
+    except Exception:
+        return {}
+
+
+def _quotes_from_yfinance(symbols: List[str]) -> dict:
+    """Live-ish LTP + previous close via yfinance (no auth). Best-effort."""
+    try:
+        import yfinance as yf
+    except Exception:
+        return {}
+    out = {}
+    for sym in symbols:
+        try:
+            hist = yf.Ticker(f"{sym}.NS").history(period="2d")
+            if hist.empty:
+                continue
+            ltp = float(hist["Close"].iloc[-1])
+            prev = float(hist["Close"].iloc[-2]) if len(hist) > 1 else ltp
+            out[sym] = {"ltp": ltp, "prev_close": prev, "source": "yfinance"}
+        except Exception:
+            continue
+    return out
+
+
+def get_live_quotes(symbols: List[str], base: Optional[str] = None) -> dict:
+    """Latest quote per symbol: {symbol: {ltp, prev_close, change, pct, source}}.
+
+    Tries Dhan (if DHAN_CLIENT_ID / DHAN_ACCESS_TOKEN are set), then yfinance,
+    then the last cached close. Cached briefly so rapid dashboard refreshes do
+    not re-hit the data source. Returns only the symbols it could price.
+    """
+    import time
+    symbols = [s for s in symbols if s]
+    if not symbols:
+        return {}
+
+    key = ",".join(sorted(symbols))
+    hit = _quote_cache.get(key)
+    if hit and (time.time() - hit[0]) < _QUOTE_TTL_SECONDS:
+        return hit[1]
+
+    quotes = _quotes_from_dhan(symbols)
+    missing = [s for s in symbols if s not in quotes]
+    if missing:
+        quotes.update(_quotes_from_yfinance(missing))
+
+    # Anything still unpriced falls back to the last cached close.
+    for sym in symbols:
+        if sym not in quotes:
+            close = _cached_close(sym, base=base)
+            if close is not None:
+                quotes[sym] = {"ltp": close, "source": "cache"}
+
+    # Derive change / pct where a previous close is available.
+    for sym, q in quotes.items():
+        prev = q.get("prev_close")
+        if prev is None:
+            prev = _cached_close(sym, base=base)
+        if prev:
+            q["prev_close"] = prev
+            q["change"] = round(q["ltp"] - prev, 2)
+            q["pct"] = round((q["ltp"] / prev - 1) * 100, 2)
+
+    _quote_cache[key] = (time.time(), quotes)
+    return quotes
+
+
+def clear_quote_cache() -> None:
+    _quote_cache.clear()

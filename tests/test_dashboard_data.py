@@ -98,3 +98,80 @@ def test_live_targets_and_treasury(tmp_path):
     assert t["net_invested"] == 500000
     assert abs(t["equity"] - (100000 + 100 * 850)) < 1e-6
     assert t["profit"] == t["equity"] - 500000
+
+
+
+# ------------------------------------------------------------------ #
+# Live quotes
+# ------------------------------------------------------------------ #
+
+import src.dashboard_data as dd
+
+
+def _reset_quotes():
+    dd.clear_quote_cache()
+
+
+def test_live_quotes_yfinance_path(monkeypatch):
+    _reset_quotes()
+    monkeypatch.setattr(dd, "_quotes_from_dhan", lambda syms: {})
+    monkeypatch.setattr(dd, "_quotes_from_yfinance",
+                        lambda syms: {s: {"ltp": 110.0, "prev_close": 100.0, "source": "yfinance"}
+                                      for s in syms})
+    q = dd.get_live_quotes(["RELIANCE"])
+    assert q["RELIANCE"]["ltp"] == 110.0
+    assert q["RELIANCE"]["change"] == 10.0
+    assert q["RELIANCE"]["pct"] == 10.0
+    assert q["RELIANCE"]["source"] == "yfinance"
+
+
+def test_live_quotes_prefers_dhan(monkeypatch):
+    _reset_quotes()
+    monkeypatch.setattr(dd, "_quotes_from_dhan",
+                        lambda syms: {s: {"ltp": 200.0, "source": "dhan"} for s in syms})
+    # yfinance should not be consulted when Dhan covers all symbols.
+    monkeypatch.setattr(dd, "_quotes_from_yfinance",
+                        lambda syms: (_ for _ in ()).throw(AssertionError("should not be called")))
+    monkeypatch.setattr(dd, "_cached_close", lambda sym, base=None: 190.0)
+    q = dd.get_live_quotes(["HDFCBANK"])
+    assert q["HDFCBANK"]["source"] == "dhan"
+    assert q["HDFCBANK"]["ltp"] == 200.0
+    assert q["HDFCBANK"]["pct"] == round((200.0 / 190.0 - 1) * 100, 2)
+
+
+def test_live_quotes_cache_fallback(monkeypatch):
+    _reset_quotes()
+    monkeypatch.setattr(dd, "_quotes_from_dhan", lambda syms: {})
+    monkeypatch.setattr(dd, "_quotes_from_yfinance", lambda syms: {})
+    monkeypatch.setattr(dd, "_cached_close", lambda sym, base=None: 50.0)
+    q = dd.get_live_quotes(["TCS"])
+    assert q["TCS"]["ltp"] == 50.0
+    assert q["TCS"]["source"] == "cache"
+
+
+def test_live_quotes_caches(monkeypatch):
+    _reset_quotes()
+    calls = {"n": 0}
+
+    def fake_yf(syms):
+        calls["n"] += 1
+        return {s: {"ltp": 1.0, "prev_close": 1.0, "source": "yfinance"} for s in syms}
+
+    monkeypatch.setattr(dd, "_quotes_from_dhan", lambda syms: {})
+    monkeypatch.setattr(dd, "_quotes_from_yfinance", fake_yf)
+    dd.get_live_quotes(["INFY"])
+    dd.get_live_quotes(["INFY"])
+    assert calls["n"] == 1   # second call served from the TTL cache
+
+
+def test_live_quotes_empty_input():
+    _reset_quotes()
+    assert dd.get_live_quotes([]) == {}
+
+
+def test_dhan_creds_none_when_unset(monkeypatch):
+    monkeypatch.delenv("DHAN_CLIENT_ID", raising=False)
+    monkeypatch.delenv("DHAN_ACCESS_TOKEN", raising=False)
+    assert dd._dhan_creds() is None
+    # With no creds, the Dhan path returns an empty dict (never raises).
+    assert dd._quotes_from_dhan(["RELIANCE"]) == {}
