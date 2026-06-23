@@ -2,15 +2,16 @@
 Data collection.
 """
 
-import pandas as pd
-import numpy as np
-from datetime import datetime, timedelta
-import yfinance as yf
-import requests
-from bs4 import BeautifulSoup
-import os
 import json
 import logging
+import os
+from datetime import datetime, timedelta
+
+import numpy as np
+import pandas as pd
+import requests
+import yfinance as yf
+from bs4 import BeautifulSoup
 
 # nsepy is optional - its NSE API has been broken since the 2023 NSE site
 # refactor. it as a soft import for environments that still rely on it.

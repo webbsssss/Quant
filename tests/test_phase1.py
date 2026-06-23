@@ -20,17 +20,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+from xgboost import XGBClassifier  # noqa: E402
+
 from src import config as cfg
 from src.ml_models import (  # noqa: E402
     TradingModelManager,
     _calibrate_classifier,
-    _time_split_with_embargo,
 )
 from src.walk_forward import (  # noqa: E402
     WalkForwardBacktest,
     WalkForwardConfig,
 )
-from xgboost import XGBClassifier  # noqa: E402
 
 
 def _synthetic_features_frame(n=400, seed=11):

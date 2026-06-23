@@ -2,13 +2,14 @@
 Main CLI entry point.
 """
 
-import os
 import argparse
 import logging
+import os
 import subprocess
 from datetime import datetime, timedelta
-import pandas as pd
+
 import numpy as np
+import pandas as pd
 
 # Load credentials from a local .env if present (DHAN_*, ZERODHA_* etc.).
 # Never commit .env; see .env.example.
@@ -19,29 +20,47 @@ except Exception:
     pass
 
 # Import from src package
-from src.data_collection import IndianMarketDataCollector
-from src.feature_engineering import FeatureEngineer
-from src.ml_models import TradingModelManager, train_models_for_symbol
 from src.backtesting import BacktestEngine
-from src.walk_forward import WalkForwardBacktest, WalkForwardConfig
-from src.execution_costs import (
-    model_for_tier, TIER_LARGE_CAP, TIER_MID_CAP, TIER_SMALL_CAP, Segment,
-)
 from src.benchmark import (
-    BenchmarkReport, buy_and_hold_equity, equal_weight_equity,
-    deflated_sharpe_ratio, cscv_pbo, equity_to_returns, per_period_sharpe,
+    BenchmarkReport,
+    buy_and_hold_equity,
+    cscv_pbo,
+    deflated_sharpe_ratio,
+    equal_weight_equity,
+    equity_to_returns,
+    per_period_sharpe,
     performance_stats,
 )
-from src.cross_sectional import CrossSectionalConfig, run_cross_sectional, SECTOR_MAP
-from src.news_sentiment import update_sentiment_store, sentiment_scores_asof
-from src.tearsheet import annual_returns_table, subperiod_table, build_tearsheet
-from src.live_tracker import (
-    refresh_prices, refresh_index, get_inception, append_signals_log, compute_live_record,
+from src.broker_adapter import BrokerCredentials, PaperBrokerAdapter, Position
+from src.cross_sectional import (
+    SECTOR_MAP,
+    CrossSectionalConfig,
+    build_close_panel,
+    build_target_weights,
+    run_cross_sectional,
 )
-from src.cross_sectional import build_close_panel, build_target_weights
-from src.execution_engine import LiveExecutionEngine, ExecutionConfig
+from src.data_collection import IndianMarketDataCollector
+from src.execution_costs import (
+    TIER_LARGE_CAP,
+    TIER_MID_CAP,
+    TIER_SMALL_CAP,
+    Segment,
+    model_for_tier,
+)
+from src.execution_engine import ExecutionConfig, LiveExecutionEngine
+from src.feature_engineering import FeatureEngineer
+from src.live_tracker import (
+    append_signals_log,
+    compute_live_record,
+    get_inception,
+    refresh_index,
+    refresh_prices,
+)
+from src.ml_models import TradingModelManager, train_models_for_symbol
+from src.news_sentiment import sentiment_scores_asof, update_sentiment_store
+from src.tearsheet import annual_returns_table, build_tearsheet, subperiod_table
 from src.treasury import CapitalLedger, profit_report, withdrawal_instructions
-from src.broker_adapter import PaperBrokerAdapter, BrokerCredentials, Position
+from src.walk_forward import WalkForwardBacktest, WalkForwardConfig
 
 # Set up logging
 logging.basicConfig(
@@ -100,57 +119,57 @@ def run_ml_backtest(symbols, start_date, end_date):
     logger.info("=" * 60)
     logger.info("STEP 4: RUNNING MACHINE LEARNING BACKTEST PIPELINE")
     logger.info("=" * 60)
-    
+
     engineer = FeatureEngineer()
     model_manager = TradingModelManager()
     backtester = BacktestEngine(initial_capital=1000000)
-    
+
     symbol_data = {}
     predictions = {}
-    
+
     for symbol in symbols:
         # 1. Load OHLCV data for backtester
         df_ohlcv = engineer.load_stock_data(symbol)
         if df_ohlcv is None:
             logger.warning(f"No OHLCV data found for {symbol}, skipping.")
             continue
-        
+
         # Filter for backtest period
         df_ohlcv_backtest = df_ohlcv.loc[start_date:end_date]
         if df_ohlcv_backtest.empty:
             logger.warning(f"No price data in backtest range {start_date} to {end_date} for {symbol}")
             continue
-            
+
         symbol_data[symbol] = df_ohlcv_backtest
-        
+
         # 2. Load engineered features
         feature_file = os.path.join(engineer.features_data_dir, f"{symbol}_features.csv")
         if not os.path.exists(feature_file):
             logger.warning(f"No feature file found for {symbol} at {feature_file}. Run feature engineering first.")
             continue
-            
+
         features_df = pd.read_csv(feature_file, index_col=0, parse_dates=True)
         if features_df.empty:
             logger.warning(f"Feature dataset is empty for {symbol}")
             continue
-            
+
         # Split features into train and test
         # Train uses data prior to start_date
         train_features = features_df.loc[:pd.to_datetime(start_date) - timedelta(days=1)]
         test_features = features_df.loc[start_date:end_date]
-        
+
         if train_features.empty or len(train_features) < 100:
             logger.warning(f"Insufficient training data for {symbol} before {start_date} (len: {len(train_features)}). Training on full dataset as fallback.")
             train_features = features_df.loc[:end_date]
-            
+
         if test_features.empty:
             logger.warning(f"No feature data in backtest range {start_date} to {end_date} for {symbol}")
             continue
-            
+
         # 3. Train models
         horizon = 20
         X_train, y_train = model_manager.prepare_features_targets(train_features, target_type='return', horizon=horizon)
-        
+
         if X_train is not None and y_train is not None:
             # Train XGBoost return model with embargo gap matching the horizon
             model = model_manager.train_return_model(
@@ -167,32 +186,32 @@ def run_ml_backtest(symbols, start_date, end_date):
 
             if not X_test.empty:
                 preds = model.predict(X_test)
-                
+
                 pred_df = pd.DataFrame(index=X_test.index)
                 pred_df['prediction'] = preds
                 pred_df['symbol'] = symbol
-                
+
                 # Generate signal DataFrame with signal column (1 for Buy, -1 for Sell)
                 signals_df = backtester.generate_signals(pred_df, threshold=0.002, price_df=symbol_data[symbol])
                 predictions[symbol] = signals_df
-                
+
     if not predictions:
         logger.error("No predictions generated for any symbol. Backtest aborted.")
         return None
-        
+
     # 4. Run Backtest
     logger.info("Simulating portfolio backtest...")
     backtester = _build_engine(symbol_data, initial_capital=1000000)
     metrics = backtester.run_backtest(symbol_data, predictions)
-    
+
     # Save backtest results to disk for Streamlit dashboard
     results_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'results')
     os.makedirs(results_dir, exist_ok=True)
-    
+
     # Convert equity curve to df and save
     equity_df = metrics['equity_curve']
     equity_df.to_csv(os.path.join(results_dir, "equity_curve.csv"))
-    
+
     # Save trades
     trades_df = pd.DataFrame(backtester.trades)
     if not trades_df.empty:
@@ -200,18 +219,18 @@ def run_ml_backtest(symbols, start_date, end_date):
     else:
         # Save empty trades csv with correct headers
         pd.DataFrame(columns=['date', 'symbol', 'quantity', 'price', 'execution_price', 'trade_value', 'total_cost', 'trade_type']).to_csv(os.path.join(results_dir, "trades.csv"), index=False)
-        
+
     # Save metrics (excluding equity_curve DataFrame)
     metrics_summary = {
         k: float(v) if isinstance(v, (int, float, np.integer, np.floating)) else str(v)
         for k, v in metrics.items()
         if k != 'equity_curve'
     }
-    
+
     import json
     with open(os.path.join(results_dir, "metrics.json"), "w") as f:
         json.dump(metrics_summary, f, indent=4)
-        
+
     logger.info("=" * 60)
     logger.info("BACKTEST PERFORMANCE SUMMARY")
     logger.info("=" * 60)
@@ -228,7 +247,7 @@ def run_ml_backtest(symbols, start_date, end_date):
     logger.info(f"Total Transaction Fees:   INR {metrics['total_fees']:,.2f}")
     logger.info(f"Results saved to:         {results_dir}")
     logger.info("=" * 60)
-    
+
     return metrics
 
 def run_walk_forward_backtest(symbols, start_date, end_date,
@@ -630,7 +649,7 @@ def run_evidence_pack(start_date, end_date, universe="extended"):
     bench = "Buy&Hold NIFTY 50"
 
     from src.benchmark import _markdown_table
-    from src.survivorship import survivorship_sweep, breakeven_haircut
+    from src.survivorship import breakeven_haircut, survivorship_sweep
 
     def _pct(df):
         d = df.copy()
@@ -900,10 +919,12 @@ def run_survivorship_analysis(start_date, end_date):
     logger.info("=" * 60)
 
     from src import config as cfg_mod
+    from src.execution_costs import TIER_MID_CAP, model_for_tier
     from src.survivorship import (
-        survivorship_sweep, breakeven_haircut, phantom_delisting_panel,
+        breakeven_haircut,
+        phantom_delisting_panel,
+        survivorship_sweep,
     )
-    from src.execution_costs import model_for_tier, TIER_MID_CAP
 
     universe = getattr(cfg_mod, "STOCK_UNIVERSE_MIDSMALL", [])
     rf_annual = float(getattr(cfg_mod, "RISK_FREE_RATE", 0.065))
@@ -1465,8 +1486,8 @@ def run_momentum_backtest(symbols, start_date, end_date):
     Backtest using momentum signals (SMA/ADX/Bollinger/ATR ensemble).
     No ML training required - signals are rule-based.
     """
-    from src.momentum_signals import combined_momentum
     from src.feature_engineering import FeatureEngineer
+    from src.momentum_signals import combined_momentum
     from src.position_sizing import EqualWeightSizer
 
     logger.info("=" * 60)
@@ -1541,12 +1562,21 @@ def run_paper_trading(symbols, strategy, capital, duration_days):
     logger.info(f"Duration: {duration_days} days")
     logger.info("=" * 60)
 
-    from src.broker_adapter import PaperBrokerAdapter, BrokerCredentials, Order, OrderSide, ProductType, Exchange
-    from src.momentum_signals import combined_momentum
-    from src.feature_engineering import FeatureEngineer
-    import time
-    import yfinance as yf
     import datetime
+    import time
+
+    import yfinance as yf
+
+    from src.broker_adapter import (
+        BrokerCredentials,
+        Exchange,
+        Order,
+        OrderSide,
+        PaperBrokerAdapter,
+        ProductType,
+    )
+    from src.feature_engineering import FeatureEngineer
+    from src.momentum_signals import combined_momentum
 
     # Setup
     broker = PaperBrokerAdapter(initial_balance=capital)
@@ -1878,14 +1908,14 @@ def main():
         logger.info("STEP 1: DATA COLLECTION")
         logger.info("=" * 60)
         collector = IndianMarketDataCollector()
-        
+
         # Calculate full history dates
         end_dt = datetime.now().date()
         start_dt = end_dt - timedelta(days=365 * 3) # Fetch 3 years of historical data for ML training
-        
+
         logger.info(f"Collecting market data for {symbols} from {start_dt} to {end_dt}")
         collector.fetch_all_stocks_data(start_dt, end_dt, symbols)
-        
+
         logger.info("Collecting macroeconomic data...")
         collector.fetch_macro_data_india()
 
@@ -1902,7 +1932,7 @@ def main():
         logger.info("=" * 60)
         engineer = FeatureEngineer()
         engineer.process_all_stocks(symbols)
-        
+
     # STEP 3: Model Training (implicitly handled in backtest pipeline or single train)
     if args.train_models:
         logger.info("=" * 60)

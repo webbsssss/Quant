@@ -1,7 +1,9 @@
 import unittest
+
 import pandas as pd
-import numpy as np
+
 from src.feature_engineering import FeatureEngineer
+
 
 class TestFeatureEngineer(unittest.TestCase):
     def setUp(self):

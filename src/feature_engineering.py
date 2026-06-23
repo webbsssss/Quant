@@ -2,12 +2,13 @@
 Feature engineering.
 """
 
-import pandas as pd
-import numpy as np
-import os
 import logging
+import os
 import re
 from typing import Optional
+
+import numpy as np
+import pandas as pd
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -185,21 +186,21 @@ class FeatureEngineer:
             close,
             timeperiod=period,
         )
-        
+
         upperband = hl2 + (multiplier * atr)
         lowerband = hl2 - (multiplier * atr)
-        
+
         supertrend = np.zeros(len(df))
         in_uptrend = True
-        
+
         # Start calculating from the index where ATR is available
         start_idx = period + 1
-        
+
         for i in range(len(df)):
             if i < start_idx:
                 supertrend[i] = close[i]
                 continue
-                
+
             # Trend logic
             if in_uptrend:
                 if close[i] < lowerband.iloc[i-1]:
@@ -213,7 +214,7 @@ class FeatureEngineer:
                     supertrend[i] = lowerband.iloc[i]
                 else:
                     supertrend[i] = upperband.iloc[i]
-                    
+
         # Return as pandas Series with index and name
         return pd.Series(supertrend, index=df.index, name='Supertrend')
 
@@ -224,25 +225,25 @@ class FeatureEngineer:
         """
         if not headlines:
             return 0.0
-            
-        pos_words = {"buy", "bullish", "profit", "growth", "dividend", "surge", "gain", 
-                     "rise", "positive", "beat", "expansion", "record", "highest", "success", 
+
+        pos_words = {"buy", "bullish", "profit", "growth", "dividend", "surge", "gain",
+                     "rise", "positive", "beat", "expansion", "record", "highest", "success",
                      "strong", "upgrade", "outperform"}
-        neg_words = {"sell", "bearish", "loss", "decline", "fall", "drop", "slump", 
-                     "deficit", "negative", "miss", "contract", "lowest", "fail", 
+        neg_words = {"sell", "bearish", "loss", "decline", "fall", "drop", "slump",
+                     "deficit", "negative", "miss", "contract", "lowest", "fail",
                      "investigate", "fraud", "debt", "weak", "downgrade", "underperform"}
-                     
+
         total_score = 0.0
         for headline in headlines:
             words = set(re.findall(r'\w+', headline.lower()))
             pos_matches = len(words.intersection(pos_words))
             neg_matches = len(words.intersection(neg_words))
-            
+
             score = 0.0
             if (pos_matches + neg_matches) > 0:
                 score = (pos_matches - neg_matches) / (pos_matches + neg_matches)
             total_score += score
-            
+
         return total_score / len(headlines)
 
     def add_sentiment_features(self, df, symbol):

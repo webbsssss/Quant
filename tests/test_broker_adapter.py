@@ -14,18 +14,18 @@ if ROOT not in sys.path:
 
 from src.broker_adapter import (
     BrokerAdapter,
-    ZerodhaAdapter,
-    PaperBrokerAdapter,
     BrokerCredentials,
+    BrokerProfile,
+    Exchange,
+    Funds,
     Order,
     OrderResult,
-    Position,
-    Funds,
-    BrokerProfile,
     OrderSide,
     OrderType,
+    PaperBrokerAdapter,
+    Position,
     ProductType,
-    Exchange,
+    ZerodhaAdapter,
     get_broker_adapter,
     register_broker,
 )
@@ -149,7 +149,7 @@ class TestPaperBrokerAdapter(unittest.TestCase):
         order = Order(symbol="FAKE", quantity=10, side=OrderSide.Buy)
         result = self.adapter.place_order(self.creds, self.token, order)
         self.assertTrue(result.success)
-        
+
         funds = self.adapter.get_funds(self.creds, self.token)
         self.assertLess(funds.available_cash, 500000.0)
 
@@ -163,7 +163,7 @@ class TestPaperBrokerAdapter(unittest.TestCase):
     def test_position_tracking(self):
         order = Order(symbol="RELIANCE", quantity=10, side=OrderSide.Buy)
         self.adapter.place_order(self.creds, self.token, order)
-        
+
         positions = self.adapter.get_positions(self.creds, self.token)
         self.assertEqual(len(positions), 1)
         self.assertEqual(positions[0].symbol, "RELIANCE")
@@ -173,10 +173,10 @@ class TestPaperBrokerAdapter(unittest.TestCase):
         # Buy then sell
         buy_order = Order(symbol="RELIANCE", quantity=10, side=OrderSide.Buy)
         self.adapter.place_order(self.creds, self.token, buy_order)
-        
+
         sell_order = Order(symbol="RELIANCE", quantity=10, side=OrderSide.Sell)
         self.adapter.place_order(self.creds, self.token, sell_order)
-        
+
         positions = self.adapter.get_positions(self.creds, self.token)
         # Position quantity may be 0 or negative depending on tracking
         self.assertTrue(len(positions) >= 0)
@@ -250,10 +250,10 @@ class TestPaperBrokerAdapter(unittest.TestCase):
     def test_trade_history(self):
         buy_order = Order(symbol="RELIANCE", quantity=10, side=OrderSide.Buy)
         self.adapter.place_order(self.creds, self.token, buy_order)
-        
+
         sell_order = Order(symbol="RELIANCE", quantity=10, side=OrderSide.Sell)
         self.adapter.place_order(self.creds, self.token, sell_order)
-        
+
         summary = self.adapter.get_trade_summary()
         self.assertGreaterEqual(summary["total_trades"], 1)
         self.assertIn("net_pnl", summary)
@@ -265,7 +265,7 @@ class TestPaperBrokerAdapter(unittest.TestCase):
     def test_order_tracking(self):
         order = Order(symbol="RELIANCE", quantity=5, side=OrderSide.Buy)
         self.adapter.place_order(self.creds, self.token, order)
-        
+
         orders = self.adapter.get_orders(self.creds, self.token)
         self.assertEqual(len(orders), 1)
         self.assertEqual(orders[0]["symbol"], "RELIANCE")

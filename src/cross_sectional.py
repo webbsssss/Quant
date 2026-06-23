@@ -34,7 +34,7 @@ from typing import Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from .execution_costs import MarketImpactModel, model_for_tier, TIER_LARGE_CAP, Segment
+from .execution_costs import TIER_LARGE_CAP, MarketImpactModel, Segment, model_for_tier
 
 logger = logging.getLogger(__name__)
 

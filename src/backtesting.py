@@ -2,19 +2,16 @@
 Backtesting framework.
 """
 
-import pandas as pd
-import numpy as np
 import logging
 from datetime import datetime
 from typing import Dict, Optional
 
+import numpy as np
+import pandas as pd
+
 from .execution_costs import MarketImpactModel, regulatory_cost_breakdown
-from .position_sizing import (
-    BaseSizer, EqualWeightSizer, PositionRequest
-)
-from .risk_overlay import (
-    RiskOverlay, RiskContext
-)
+from .position_sizing import BaseSizer, EqualWeightSizer, PositionRequest
+from .risk_overlay import RiskContext, RiskOverlay
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -166,20 +163,20 @@ class BacktestEngine:
         """
         trade_value = abs(quantity) * price
         is_buy = quantity > 0
-        
+
         brokerage = trade_value * self.commission
         stt = trade_value * self.stt_rate
         exchange_txn = trade_value * self.exchange_txn_rate
         sebi_turnover = trade_value * self.sebi_turnover_rate
-        
+
         # Stamp duty is 0.015% on BUY only for delivery
         stamp_duty = trade_value * 0.00015 if is_buy else 0.0
-        
+
         # GST is 18% on (brokerage + exchange_txn + sebi_turnover)
         gst = self.gst_rate * (brokerage + exchange_txn + sebi_turnover)
-        
+
         total_costs = brokerage + stt + exchange_txn + sebi_turnover + stamp_duty + gst
-        
+
         return {
             'brokerage': brokerage,
             'stt': stt,
@@ -396,7 +393,7 @@ class BacktestEngine:
                     tp_hit = False
                     sl_exit_price = sl
                     tp_exit_price = tp
-                    
+
                     if quantity > 0:  # Long position
                         if sl is not None and low_price <= sl:
                             sl_hit = True
@@ -406,7 +403,7 @@ class BacktestEngine:
                             tp_hit = True
                             if open_price > tp:
                                 tp_exit_price = open_price
-                                
+
                         if sl_hit and tp_hit:
                             # Conservative: assume SL hit first
                             self.execute_trade(symbol, -quantity, sl_exit_price, date, 'CLOSE_SL')
@@ -414,7 +411,7 @@ class BacktestEngine:
                             self.execute_trade(symbol, -quantity, sl_exit_price, date, 'CLOSE_SL')
                         elif tp_hit:
                             self.execute_trade(symbol, -quantity, tp_exit_price, date, 'CLOSE_TP')
-                            
+
                     elif quantity < 0:  # Short position
                         if sl is not None and high_price >= sl:
                             sl_hit = True
@@ -424,7 +421,7 @@ class BacktestEngine:
                             tp_hit = True
                             if open_price < tp:
                                 tp_exit_price = open_price
-                                
+
                         if sl_hit and tp_hit:
                             # Conservative: assume SL hit first
                             self.execute_trade(symbol, -quantity, sl_exit_price, date, 'CLOSE_SL')

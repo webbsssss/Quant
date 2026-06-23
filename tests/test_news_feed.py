@@ -12,7 +12,6 @@ if ROOT not in sys.path:
 
 import src.news_feed as nf
 
-
 SAMPLE_RSS = b"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel>
   <item>

@@ -2,15 +2,15 @@ import numpy as np
 import pandas as pd
 
 from src.cross_sectional import (
+    SECTOR_MAP,
     CrossSectionalConfig,
     _winsorized_zscore,
-    composite_score,
-    build_target_weights,
-    build_close_panel,
     backtest_weights,
+    build_close_panel,
+    build_target_weights,
+    composite_score,
     compute_adv,
     rebalance_dates,
-    SECTOR_MAP,
 )
 
 

@@ -4,8 +4,14 @@ import os
 import pandas as pd
 
 from src.dashboard_data import (
-    load_evidence, equity_frame, performance_table, load_annual_returns,
-    load_survivorship_sweep, load_current_targets, load_treasury, available_universes,
+    available_universes,
+    equity_frame,
+    load_annual_returns,
+    load_current_targets,
+    load_evidence,
+    load_survivorship_sweep,
+    load_treasury,
+    performance_table,
 )
 
 

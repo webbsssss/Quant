@@ -5,10 +5,10 @@ import pandas as pd
 
 from src.cross_sectional import CrossSectionalConfig
 from src.live_tracker import (
-    merge_price_update,
-    get_inception,
     append_signals_log,
     compute_live_record,
+    get_inception,
+    merge_price_update,
 )
 
 

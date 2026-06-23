@@ -403,7 +403,7 @@ class WalkForwardBacktest:
 
             cached = self._tuned_params.get("pooled")
             if self.config.tune_hyperparams_once and cached is None:
-                from sklearn.model_selection import TimeSeriesSplit, GridSearchCV
+                from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
                 try:
                     inner_cv = TimeSeriesSplit(n_splits=5, gap=self.config.embargo)
                 except TypeError:

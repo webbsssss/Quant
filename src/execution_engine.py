@@ -26,8 +26,14 @@ from typing import Dict, List, Optional
 import pandas as pd
 
 from .broker_adapter import (
-    BrokerAdapter, BrokerCredentials, Order, OrderResult, OrderSide, OrderType,
-    ProductType, Exchange,
+    BrokerAdapter,
+    BrokerCredentials,
+    Exchange,
+    Order,
+    OrderResult,
+    OrderSide,
+    OrderType,
+    ProductType,
 )
 
 logger = logging.getLogger(__name__)

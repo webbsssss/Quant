@@ -219,7 +219,7 @@ def _quotes_from_dhan(symbols: List[str]) -> dict:
     if not creds:
         return {}
     try:
-        from .broker_adapter import get_broker_adapter, BrokerCredentials, Exchange
+        from .broker_adapter import BrokerCredentials, Exchange, get_broker_adapter
         adapter = get_broker_adapter("dhan")
         bc = BrokerCredentials(api_key=creds[1], api_secret="", client_id=creds[0],
                                environment="live")

@@ -1,17 +1,17 @@
 import numpy as np
 import pandas as pd
 
-from src.news_sentiment import (
-    lexicon_score,
-    score_headlines,
-    append_sentiment,
-    load_sentiment_series,
-    sentiment_scores_asof,
-)
 from src.cross_sectional import (
     CrossSectionalConfig,
-    composite_score,
     build_close_panel,
+    composite_score,
+)
+from src.news_sentiment import (
+    append_sentiment,
+    lexicon_score,
+    load_sentiment_series,
+    score_headlines,
+    sentiment_scores_asof,
 )
 
 

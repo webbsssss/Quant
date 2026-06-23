@@ -118,27 +118,27 @@ class BrokerProfile:
 class BrokerAdapter(ABC):
     """
     Abstract base class for all broker integrations.
-    
+
     New brokers implement this interface. Trading logic remains
     broker-agnostic.
     """
-    
+
     @property
     @abstractmethod
     def profile(self) -> BrokerProfile:
         """Return broker capabilities and metadata."""
         ...
-    
+
     @abstractmethod
     def authenticate(self, creds: BrokerCredentials) -> str:
         """
         Authenticate and return access token.
-        
+
         Returns:
             Access token string for subsequent API calls
         """
         ...
-    
+
     @abstractmethod
     def place_order(
         self,
@@ -148,7 +148,7 @@ class BrokerAdapter(ABC):
     ) -> OrderResult:
         """Place a new order."""
         ...
-    
+
     @abstractmethod
     def cancel_order(
         self,
@@ -158,7 +158,7 @@ class BrokerAdapter(ABC):
     ) -> OrderResult:
         """Cancel an existing order."""
         ...
-    
+
     @abstractmethod
     def get_orders(
         self,
@@ -167,7 +167,7 @@ class BrokerAdapter(ABC):
     ) -> List[Dict]:
         """Get all orders (open and completed)."""
         ...
-    
+
     @abstractmethod
     def get_positions(
         self,
@@ -176,7 +176,7 @@ class BrokerAdapter(ABC):
     ) -> List[Position]:
         """Get current open positions."""
         ...
-    
+
     @abstractmethod
     def get_holdings(
         self,
@@ -185,7 +185,7 @@ class BrokerAdapter(ABC):
     ) -> List[Dict]:
         """Get demat holdings."""
         ...
-    
+
     @abstractmethod
     def get_funds(
         self,
@@ -194,7 +194,7 @@ class BrokerAdapter(ABC):
     ) -> Funds:
         """Get available funds and margin."""
         ...
-    
+
     @abstractmethod
     def get_ltp(
         self,
@@ -205,9 +205,9 @@ class BrokerAdapter(ABC):
     ) -> float:
         """Get last traded price for a symbol."""
         ...
-    
+
     # --- Optional: default implementations ---
-    
+
     def close_all_positions(
         self,
         creds: BrokerCredentials,
@@ -233,7 +233,7 @@ class BrokerAdapter(ABC):
             result = self.place_order(creds, token, counter)
             results.append(result)
         return results
-    
+
     def cancel_all_orders(
         self,
         creds: BrokerCredentials,
@@ -256,10 +256,10 @@ class BrokerAdapter(ABC):
 class ZerodhaAdapter(BrokerAdapter):
     """
     Zerodha Kite Connect API adapter.
-    
+
     Reference: https://kite.trade/docs/connect/v3/
     """
-    
+
     def __init__(self):
         self._profile = BrokerProfile(
             id="zerodha",
@@ -271,51 +271,51 @@ class ZerodhaAdapter(BrokerAdapter):
             default_paper_balance=1_000_000.0,
         )
         self._kite = None
-    
+
     @property
     def profile(self) -> BrokerProfile:
         return self._profile
-    
+
     def _get_kite(self, creds: BrokerCredentials):
         """Lazy import and initialize KiteConnect."""
         if self._kite is not None:
             return self._kite
-        
+
         try:
             from kiteconnect import KiteConnect
         except ImportError:
             logger.error("kiteconnect library not installed. Run: pip install kiteconnect")
             raise ImportError("kiteconnect library required")
-        
+
         self._kite = KiteConnect(api_key=creds.api_key)
         return self._kite
-    
+
     def authenticate(self, creds: BrokerCredentials) -> str:
         """
         Authenticate with Zerodha.
-        
+
         For production, this requires:
         1. User login via browser to get request token
         2. Exchange request token for access token
-        
+
         Returns:
             Access token string
         """
         if creds.environment == "paper":
             logger.info("Paper mode: returning dummy token")
             return "paper_token"
-        
+
         self._get_kite(creds)  # initialise client / validate credentials
-        
+
         # In production, you would:
         # 1. Generate login URL: kite.login_url()
         # 2. User visits URL, gets request_token
         # 3. Exchange: kite.generate_session(request_token, api_secret=creds.api_secret)
         # 4. Store access_token
-        
+
         logger.info("Zerodha authenticate: use login_url() for production")
         return "manual_auth_required"
-    
+
     def place_order(
         self,
         creds: BrokerCredentials,
@@ -330,10 +330,10 @@ class ZerodhaAdapter(BrokerAdapter):
                 status="COMPLETE",
                 timestamp=datetime.now(),
             )
-        
+
         kite = self._get_kite(creds)
         kite.set_access_token(token)
-        
+
         try:
             params = {
                 "tradingsymbol": order.symbol,
@@ -349,7 +349,7 @@ class ZerodhaAdapter(BrokerAdapter):
                 params["trigger_price"] = order.trigger_price
             if order.tag:
                 params["tag"] = order.tag
-            
+
             response = kite.place_order(variety=kite.VARIETY_REGULAR, **params)
             return OrderResult(
                 success=True,
@@ -360,7 +360,7 @@ class ZerodhaAdapter(BrokerAdapter):
         except Exception as e:
             logger.error(f"Zerodha place_order failed: {e}")
             return OrderResult(success=False, message=str(e))
-    
+
     def cancel_order(
         self,
         creds: BrokerCredentials,
@@ -369,34 +369,34 @@ class ZerodhaAdapter(BrokerAdapter):
     ) -> OrderResult:
         if creds.environment == "paper":
             return OrderResult(success=True, order_id=order_id, status="CANCELLED")
-        
+
         kite = self._get_kite(creds)
         kite.set_access_token(token)
-        
+
         try:
             kite.cancel_order(variety=kite.VARIETY_REGULAR, order_id=order_id)
             return OrderResult(success=True, order_id=order_id, status="CANCELLED")
         except Exception as e:
             return OrderResult(success=False, order_id=order_id, message=str(e))
-    
+
     def get_orders(self, creds: BrokerCredentials, token: str) -> List[Dict]:
         if creds.environment == "paper":
             return []
-        
+
         kite = self._get_kite(creds)
         kite.set_access_token(token)
         return kite.orders()
-    
+
     def get_positions(self, creds: BrokerCredentials, token: str) -> List[Position]:
         if creds.environment == "paper":
             return []
-        
+
         kite = self._get_kite(creds)
         kite.set_access_token(token)
-        
+
         positions = kite.positions()
         day_positions = positions.get("day", [])
-        
+
         result = []
         for p in day_positions:
             result.append(Position(
@@ -409,15 +409,15 @@ class ZerodhaAdapter(BrokerAdapter):
                 last_price=p.get("last_price", 0.0),
             ))
         return result
-    
+
     def get_holdings(self, creds: BrokerCredentials, token: str) -> List[Dict]:
         if creds.environment == "paper":
             return []
-        
+
         kite = self._get_kite(creds)
         kite.set_access_token(token)
         return kite.holdings()
-    
+
     def get_funds(self, creds: BrokerCredentials, token: str) -> Funds:
         if creds.environment == "paper":
             return Funds(
@@ -425,10 +425,10 @@ class ZerodhaAdapter(BrokerAdapter):
                 used_margin=0.0,
                 opening_balance=self._profile.default_paper_balance,
             )
-        
+
         kite = self._get_kite(creds)
         kite.set_access_token(token)
-        
+
         margins = kite.margins()
         equity = margins.get("equity", {})
         return Funds(
@@ -437,7 +437,7 @@ class ZerodhaAdapter(BrokerAdapter):
             opening_balance=equity.get("available", {}).get("opening_balance", 0.0),
             net_pnl=equity.get("net", 0.0),
         )
-    
+
     def get_ltp(
         self,
         creds: BrokerCredentials,
@@ -453,10 +453,10 @@ class ZerodhaAdapter(BrokerAdapter):
                 return ticker.info.get("regularMarketPrice", 0.0)
             except Exception:
                 return 0.0
-        
+
         kite = self._get_kite(creds)
         kite.set_access_token(token)
-        
+
         instrument = f"{exchange.value}:{symbol}"
         ltp_data = kite.ltp([instrument])
         return ltp_data.get(instrument, {}).get("last_price", 0.0)
@@ -468,10 +468,10 @@ class ZerodhaAdapter(BrokerAdapter):
 class PaperBrokerAdapter(BrokerAdapter):
     """
     Paper trading adapter that simulates fills against real market prices.
-    
+
     Uses yfinance for price data. Tracks positions, P&L, and equity curve.
     """
-    
+
     def __init__(self, initial_balance: float = 1_000_000.0):
         self._profile = BrokerProfile(
             id="paper",
@@ -487,14 +487,14 @@ class PaperBrokerAdapter(BrokerAdapter):
         self.orders: List[Dict] = []
         self.trade_history: List[Dict] = []
         self.order_counter = 0
-    
+
     @property
     def profile(self) -> BrokerProfile:
         return self._profile
-    
+
     def authenticate(self, creds: BrokerCredentials) -> str:
         return "paper_token"
-    
+
     def _get_price(self, symbol: str) -> float:
         """Get current price from yfinance."""
         try:
@@ -506,7 +506,7 @@ class PaperBrokerAdapter(BrokerAdapter):
         except Exception as e:
             logger.debug(f"yfinance price fetch failed for {symbol}: {e}")
         return 100.0  # Fallback
-    
+
     def place_order(
         self,
         creds: BrokerCredentials,
@@ -515,10 +515,10 @@ class PaperBrokerAdapter(BrokerAdapter):
     ) -> OrderResult:
         self.order_counter += 1
         order_id = f"PAPER_{self.order_counter:06d}"
-        
+
         price = self._get_price(order.symbol)
         trade_value = price * order.quantity
-        
+
         # Margin only gates BUYs (you need buying power to open/increase a long).
         # Selling raises cash and must never be blocked for "insufficient funds"
         # - applying the buy-side check to sells was a bug that blocked exits
@@ -534,7 +534,7 @@ class PaperBrokerAdapter(BrokerAdapter):
                 )
             self.balance -= margin_required
             self.used_margin += margin_required
-        
+
         # Track position
         key = f"{order.symbol}:{order.exchange.value}:{order.product_type.value}"
         if key not in self.positions:
@@ -545,7 +545,7 @@ class PaperBrokerAdapter(BrokerAdapter):
                 average_price=0.0,
                 product_type=order.product_type.value,
             )
-        
+
         pos = self.positions[key]
         if order.side == OrderSide.Buy:
             # Update average price
@@ -572,9 +572,9 @@ class PaperBrokerAdapter(BrokerAdapter):
                 "pnl": pnl,
                 "timestamp": datetime.now().isoformat(),
             })
-        
+
         pos.last_price = price
-        
+
         order_record = {
             "order_id": order_id,
             "symbol": order.symbol,
@@ -585,28 +585,28 @@ class PaperBrokerAdapter(BrokerAdapter):
             "timestamp": datetime.now().isoformat(),
         }
         self.orders.append(order_record)
-        
+
         logger.info(f"Paper trade: {order.side.value} {order.quantity} {order.symbol} @ Rs {price:.2f}")
-        
+
         return OrderResult(
             success=True,
             order_id=order_id,
             status="COMPLETE",
             timestamp=datetime.now(),
         )
-    
+
     def cancel_order(self, creds: BrokerCredentials, token: str, order_id: str) -> OrderResult:
         return OrderResult(success=True, order_id=order_id, status="CANCELLED")
-    
+
     def get_orders(self, creds: BrokerCredentials, token: str) -> List[Dict]:
         return self.orders
-    
+
     def get_positions(self, creds: BrokerCredentials, token: str) -> List[Position]:
         return list(self.positions.values())
-    
+
     def get_holdings(self, creds: BrokerCredentials, token: str) -> List[Dict]:
         return []
-    
+
     def get_funds(self, creds: BrokerCredentials, token: str) -> Funds:
         return Funds(
             available_cash=self.balance,
@@ -614,10 +614,10 @@ class PaperBrokerAdapter(BrokerAdapter):
             opening_balance=self._profile.default_paper_balance,
             net_pnl=sum(t.get("pnl", 0) for t in self.trade_history),
         )
-    
+
     def get_ltp(self, creds: BrokerCredentials, token: str, symbol: str, exchange: Exchange = Exchange.NSE) -> float:
         return self._get_price(symbol)
-    
+
     def get_equity_curve(self) -> List[Dict]:
         """Return equity curve for analysis."""
         initial = self._profile.default_paper_balance
@@ -628,15 +628,15 @@ class PaperBrokerAdapter(BrokerAdapter):
             {"timestamp": datetime.now().isoformat(), "equity": current},
             {"initial": initial},
         ]
-    
+
     def get_trade_summary(self) -> Dict:
         """Return summary of paper trading performance."""
         if not self.trade_history:
             return {"total_trades": 0, "net_pnl": 0.0}
-        
+
         pnls = [t["pnl"] for t in self.trade_history]
         wins = sum(1 for p in pnls if p > 0)
-        
+
         return {
             "total_trades": len(self.trade_history),
             "winning_trades": wins,
@@ -945,11 +945,11 @@ BROKER_REGISTRY: Dict[str, type[BrokerAdapter]] = {
 def get_broker_adapter(broker_id: str, **kwargs) -> BrokerAdapter:
     """
     Factory function to get a broker adapter by ID.
-    
+
     Args:
         broker_id: e.g. "zerodha", "paper"
         **kwargs: Additional arguments for adapter constructor
-    
+
     Returns:
         Configured BrokerAdapter instance
     """

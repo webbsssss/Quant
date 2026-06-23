@@ -1,0 +1,26 @@
+# Ruff configuration for the quant_trading_system.
+#
+# This is an intentionally focused, auto-fixable starter ruleset: it keeps CI
+# green and every fix behavior-preserving (dead imports, import ordering, and
+# whitespace). Ratchet up over time by adding rule families to `select` below
+# and fixing what they surface. Good next steps, in rough order of value:
+#   "B"    flake8-bugbear   (likely bugs: mutable defaults, zip strict, ...)
+#   "UP"   pyupgrade        (modernize typing / syntax for py310+)
+#   "C4"   comprehensions   (simplify dict()/list()/set() calls)
+#   "E501" line-too-long    (enforce the 100-col limit set below)
+
+line-length = 100
+target-version = "py310"
+
+# Generated artifacts, caches, virtualenvs, and data are not source.
+extend-exclude = ["venv", ".venv", "data", "models", "__pycache__", ".pytest_cache"]
+
+[lint]
+# F  = pyflakes (unused imports, undefined names — real errors)
+# E9 = syntax errors
+# I  = import sorting (isort)
+# W  = pycodestyle warnings (trailing/blank-line whitespace)
+select = ["F", "E9", "I", "W"]
+
+[lint.isort]
+known-first-party = ["src"]

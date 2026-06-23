@@ -52,7 +52,7 @@ def survivorship_sweep(strategy_eq: pd.Series, benchmarks: Dict[str, pd.Series],
     left as-is. Columns include excess CAGR over each benchmark so the
     breakeven haircut is readable directly.
     """
-    from .benchmark import performance_stats, equity_to_returns
+    from .benchmark import equity_to_returns, performance_stats
 
     if haircuts is None:
         haircuts = [0.0, 0.01, 0.02, 0.03, 0.04, 0.05]

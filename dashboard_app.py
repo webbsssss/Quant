@@ -16,17 +16,25 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 import streamlit as st
+from plotly.subplots import make_subplots
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from src.dashboard_data import (
-    load_evidence, equity_frame, performance_table, load_annual_returns,
-    load_survivorship_sweep, load_current_targets, load_live_equity,
-    load_treasury, available_universes, available_symbols, load_ohlcv,
-)
 from src import indicators as ind
+from src.dashboard_data import (
+    available_symbols,
+    available_universes,
+    equity_frame,
+    load_annual_returns,
+    load_current_targets,
+    load_evidence,
+    load_live_equity,
+    load_ohlcv,
+    load_survivorship_sweep,
+    load_treasury,
+    performance_table,
+)
 
 ACCENT = "#f97316"
 GREEN = "#22c55e"

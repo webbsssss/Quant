@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import os
 import sys
-import tempfile
 import unittest
 
 import numpy as np
@@ -22,21 +21,32 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+from src.backtesting import BacktestEngine
 from src.execution_costs import (
-    MarketImpactModel, Segment, SEGMENT_COSTS,
-    regulatory_cost_one_side, estimate_round_trip_cost_bps,
-    TIER_LARGE_CAP, TIER_MID_CAP, model_for_tier,
+    SEGMENT_COSTS,
+    TIER_LARGE_CAP,
+    TIER_MID_CAP,
+    MarketImpactModel,
+    Segment,
+    estimate_round_trip_cost_bps,
+    model_for_tier,
+    regulatory_cost_one_side,
 )
 from src.position_sizing import (
-    EqualWeightSizer, KellySizer, VolTargetSizer, ATRSizer,
-    PositionRequest, get_sizer,
+    ATRSizer,
+    EqualWeightSizer,
+    KellySizer,
+    PositionRequest,
+    VolTargetSizer,
+    get_sizer,
 )
 from src.risk_overlay import (
-    RiskOverlay, RiskContext, SectorConcentrationLimit,
-    DailyLossCircuitBreaker, DrawdownDeleverager, create_default_overlay,
+    DailyLossCircuitBreaker,
+    DrawdownDeleverager,
+    RiskContext,
+    SectorConcentrationLimit,
+    create_default_overlay,
 )
-from src.backtesting import BacktestEngine
-
 
 # ------------------------------------------------------------------ #
 # Helpers

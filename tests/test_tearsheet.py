@@ -3,7 +3,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from src.tearsheet import annual_returns_table, rolling_sharpe, build_tearsheet
+from src.tearsheet import annual_returns_table, build_tearsheet, rolling_sharpe
 
 
 def _curve(years=3, daily=0.0005, start="2021-01-01"):

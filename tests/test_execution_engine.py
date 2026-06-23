@@ -2,13 +2,18 @@ import os
 from datetime import datetime
 
 import pandas as pd
-import pytest
 
 from src.broker_adapter import (
-    BrokerCredentials, Order, OrderResult, OrderSide, Position, Funds,
+    BrokerCredentials,
+    Funds,
+    OrderResult,
+    OrderSide,
+    Position,
 )
 from src.execution_engine import (
-    LiveExecutionEngine, ExecutionConfig, is_market_open,
+    ExecutionConfig,
+    LiveExecutionEngine,
+    is_market_open,
 )
 
 

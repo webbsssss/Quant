@@ -8,16 +8,13 @@ import os
 import sys
 import unittest
 
-import numpy as np
-
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from src.fundamentals import (
-    FundamentalSnapshot,
-    FundamentalDataFetcher,
     FundamentalFeatureEngineer,
+    FundamentalSnapshot,
     fetch_fundamental_features,
 )
 
@@ -43,7 +40,7 @@ class TestFundamentalFeatureEngineer(unittest.TestCase):
 
     def setUp(self):
         self.engineer = FundamentalFeatureEngineer()
-    
+
     def test_compute_features_basic(self):
         snap = FundamentalSnapshot(
             symbol="TEST",
@@ -56,7 +53,7 @@ class TestFundamentalFeatureEngineer(unittest.TestCase):
             fcf_yield=0.05,
         )
         features = self.engineer.compute_features(snap)
-        
+
         self.assertIn("fund_pe_trailing", features)
         self.assertIn("fund_roe", features)
         self.assertIn("fund_quality_score", features)
@@ -64,7 +61,7 @@ class TestFundamentalFeatureEngineer(unittest.TestCase):
         self.assertIn("fund_growth_score", features)
         self.assertIn("fund_health_score", features)
         self.assertIn("fund_qvgm_score", features)
-    
+
     def test_quality_score_high_roe(self):
         """High ROE should give high quality score."""
         snap = FundamentalSnapshot(
@@ -74,9 +71,9 @@ class TestFundamentalFeatureEngineer(unittest.TestCase):
             gross_margin=0.50,
         )
         features = self.engineer.compute_features(snap)
-        
+
         self.assertGreater(features["fund_quality_score"], 1.0)
-    
+
     def test_value_score_low_pe(self):
         """Low P/E should give high value score."""
         snap = FundamentalSnapshot(
@@ -86,9 +83,9 @@ class TestFundamentalFeatureEngineer(unittest.TestCase):
             pb_ratio=1.5,
         )
         features = self.engineer.compute_features(snap)
-        
+
         self.assertGreater(features["fund_value_score"], 0.5)
-    
+
     def test_growth_score_with_revenue(self):
         """Revenue growth should boost growth score."""
         snap = FundamentalSnapshot(
@@ -98,9 +95,9 @@ class TestFundamentalFeatureEngineer(unittest.TestCase):
             earnings_growth=0.20,
         )
         features = self.engineer.compute_features(snap)
-        
+
         self.assertGreater(features["fund_growth_score"], 1.0)
-    
+
     def test_health_score_low_debt(self):
         """Low debt should give high health score."""
         snap = FundamentalSnapshot(
@@ -110,9 +107,9 @@ class TestFundamentalFeatureEngineer(unittest.TestCase):
             current_ratio=2.5,
         )
         features = self.engineer.compute_features(snap)
-        
+
         self.assertGreater(features["fund_health_score"], 0.5)
-    
+
     def test_qvgm_composite(self):
         """QVGM should be weighted average."""
         snap = FundamentalSnapshot(
@@ -127,11 +124,11 @@ class TestFundamentalFeatureEngineer(unittest.TestCase):
             current_ratio=2.0,
         )
         features = self.engineer.compute_features(snap)
-        
+
         qvgm = features["fund_qvgm_score"]
         self.assertGreater(qvgm, 0)
         self.assertLess(qvgm, 3)
-    
+
     def test_zscore_with_cross_sectional(self):
         """Z-scores computed when cross-sectional stats provided."""
         snap = FundamentalSnapshot(
@@ -141,15 +138,15 @@ class TestFundamentalFeatureEngineer(unittest.TestCase):
         )
         stats = {"pe_trailing": (25.0, 5.0)}  # mean=25, std=5
         features = self.engineer.compute_features(snap, stats)
-        
+
         expected_z = (20.0 - 25.0) / 5.0
         self.assertAlmostEqual(features["fund_pe_trailing_zscore"], expected_z)
-    
+
     def test_empty_snapshot_composites_zero(self):
         """Empty snapshot returns composite scores all zero."""
         snap = FundamentalSnapshot(symbol="TEST", date="2026-05-26")
         features = self.engineer.compute_features(snap)
-        
+
         self.assertEqual(features["fund_quality_score"], 0)
         self.assertEqual(features["fund_value_score"], 0)
         self.assertEqual(features["fund_growth_score"], 0)

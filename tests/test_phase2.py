@@ -25,9 +25,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from src.data_collection import IndianMarketDataCollector   # noqa: E402
-from src.feature_engineering import FeatureEngineer         # noqa: E402
-
+from src.data_collection import IndianMarketDataCollector  # noqa: E402
+from src.feature_engineering import FeatureEngineer  # noqa: E402
 
 # ------------------------------------------------------------------ #
 # Helpers

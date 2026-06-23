@@ -2,20 +2,21 @@
 ML models for return prediction and regime classification.
 """
 
-import pandas as pd
-import numpy as np
-import os
 import logging
+import os
+
 import joblib
-from sklearn.model_selection import TimeSeriesSplit, GridSearchCV
-from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier
-from sklearn.tree import DecisionTreeRegressor, DecisionTreeClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import mean_squared_error, accuracy_score, classification_report
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.base import clone
+import numpy as np
+import pandas as pd
 import xgboost as xgb
+from sklearn.base import clone
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, classification_report, mean_squared_error
+from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
 from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -464,7 +465,7 @@ class TradingModelManager:
 
         if use_classification:
             # Classification path
-            from sklearn.model_selection import TimeSeriesSplit, GridSearchCV
+            from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
             inner_cv = TimeSeriesSplit(n_splits=5)
             grid = GridSearchCV(base, param_grid, cv=inner_cv, scoring=scoring, n_jobs=-1)
             grid.fit(X_train, y_train)
@@ -474,7 +475,7 @@ class TradingModelManager:
             logger.info(f"[pooled] classifier accuracy OOS: {acc:.4f}")
         else:
             # Regression path
-            from sklearn.model_selection import TimeSeriesSplit, GridSearchCV
+            from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
             inner_cv = TimeSeriesSplit(n_splits=5)
             grid = GridSearchCV(base, param_grid, cv=inner_cv, scoring=scoring, n_jobs=-1)
             grid.fit(X_train, y_train)

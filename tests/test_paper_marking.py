@@ -9,7 +9,11 @@ if ROOT not in sys.path:
 
 import main
 from src.broker_adapter import (
-    BrokerCredentials, Order, OrderSide, ProductType, PaperBrokerAdapter,
+    BrokerCredentials,
+    Order,
+    OrderSide,
+    PaperBrokerAdapter,
+    ProductType,
 )
 
 

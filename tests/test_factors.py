@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import os
 import sys
-import tempfile
 import unittest
 
 import numpy as np
@@ -24,11 +23,10 @@ if ROOT not in sys.path:
 
 from src.factors import (
     FactorBuilder,
+    add_residual_return_target,
     compute_factor_exposures,
     compute_residual_returns,
-    add_residual_return_target,
 )
-
 
 # ------------------------------------------------------------------ #
 # Helpers

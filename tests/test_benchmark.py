@@ -2,11 +2,11 @@ import numpy as np
 import pandas as pd
 
 from src.benchmark import (
-    performance_stats,
-    deflated_sharpe_ratio,
-    cscv_pbo,
-    equal_weight_equity,
     buy_and_hold_equity,
+    cscv_pbo,
+    deflated_sharpe_ratio,
+    equal_weight_equity,
+    performance_stats,
 )
 
 

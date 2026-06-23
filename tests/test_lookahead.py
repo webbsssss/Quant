@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import os
 import sys
-import warnings
 import unittest
+import warnings
 
 import numpy as np
 import pandas as pd

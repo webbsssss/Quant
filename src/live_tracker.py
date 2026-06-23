@@ -24,8 +24,13 @@ from typing import Dict, List, Optional
 import pandas as pd
 
 from .cross_sectional import (
-    CrossSectionalConfig, SECTOR_MAP, build_close_panel, build_target_weights,
-    backtest_weights, compute_adv, rebalance_dates,
+    SECTOR_MAP,
+    CrossSectionalConfig,
+    backtest_weights,
+    build_close_panel,
+    build_target_weights,
+    compute_adv,
+    rebalance_dates,
 )
 
 logger = logging.getLogger(__name__)
