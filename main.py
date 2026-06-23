@@ -10,6 +10,14 @@ from datetime import datetime, timedelta
 import pandas as pd
 import numpy as np
 
+# Load credentials from a local .env if present (DHAN_*, ZERODHA_* etc.).
+# Never commit .env; see .env.example.
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except Exception:
+    pass
+
 # Import from src package
 from src.data_collection import IndianMarketDataCollector
 from src.feature_engineering import FeatureEngineer
@@ -1135,22 +1143,33 @@ def run_live_trade(universe_label="extended", broker="paper", execute=False,
         return None
     logger.info(f"Target: {len(weights)} holdings as of {asof.date()}.")
 
-    if broker == "zerodha":
+    if broker in ("zerodha", "dhan"):
         if not allow_live:
             logger.error("Refusing live order routing without --i-understand-live. "
                          "Run in --broker paper first, and only go live after the "
                          "forward track record validates the strategy.")
             return None
-        api_key = os.environ.get("ZERODHA_API_KEY")
-        api_secret = os.environ.get("ZERODHA_API_SECRET")
-        if not (api_key and api_secret):
-            logger.error("Set ZERODHA_API_KEY / ZERODHA_API_SECRET env vars for live trading.")
-            return None
         from src.broker_adapter import get_broker_adapter
-        adapter = get_broker_adapter("zerodha")
-        creds = BrokerCredentials(api_key=api_key, api_secret=api_secret,
-                                  totp_secret=os.environ.get("ZERODHA_TOTP"),
-                                  environment="live")
+        if broker == "zerodha":
+            api_key = os.environ.get("ZERODHA_API_KEY")
+            api_secret = os.environ.get("ZERODHA_API_SECRET")
+            if not (api_key and api_secret):
+                logger.error("Set ZERODHA_API_KEY / ZERODHA_API_SECRET env vars for live trading.")
+                return None
+            adapter = get_broker_adapter("zerodha")
+            creds = BrokerCredentials(api_key=api_key, api_secret=api_secret,
+                                      totp_secret=os.environ.get("ZERODHA_TOTP"),
+                                      environment="live")
+        else:  # dhan
+            client_id = os.environ.get("DHAN_CLIENT_ID")
+            access_token = os.environ.get("DHAN_ACCESS_TOKEN")
+            if not (client_id and access_token):
+                logger.error("Set DHAN_CLIENT_ID / DHAN_ACCESS_TOKEN env vars for live trading. "
+                             "Generate the token at web.dhan.co -> Profile -> DhanHQ Trading APIs.")
+                return None
+            adapter = get_broker_adapter("dhan")
+            creds = BrokerCredentials(api_key=access_token, api_secret="",
+                                      client_id=client_id, environment="live")
         token = adapter.authenticate(creds)
         market_hours_only = True
         paper = None
@@ -1797,7 +1816,7 @@ def main():
     parser.add_argument("--survivorship", action="store_true", help="Survivorship-bias sensitivity analysis on the midcap strategy (haircut sweep + phantom delistings)")
     # --- Live trading workflow (paper by default; real broker gated) ---
     parser.add_argument("--live-trade", action="store_true", help="Run one execution cycle: strategy targets -> risk-checked orders (DRY-RUN unless --execute)")
-    parser.add_argument("--broker", type=str, default="paper", choices=["paper", "zerodha"], help="Execution broker (paper simulates; zerodha is real and gated)")
+    parser.add_argument("--broker", type=str, default="paper", choices=["paper", "zerodha", "dhan"], help="Execution broker (paper simulates; zerodha/dhan are real and gated)")
     parser.add_argument("--execute", action="store_true", help="Actually place orders (default is dry-run planning only)")
     parser.add_argument("--i-understand-live", action="store_true", help="Required acknowledgement to route REAL orders via a live broker")
     parser.add_argument("--trade-universe", type=str, default="extended", choices=["extended", "midsmall"], help="Which strategy's targets to trade")
