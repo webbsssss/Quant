@@ -111,3 +111,52 @@ def test_dry_run_places_nothing_then_execute_places():
     rep2 = live.execute(tw, price_map={"A": 100, "B": 100})
     assert adapter.placed and rep2.placed
     assert all(r["success"] for r in rep2.placed)
+
+
+class FillingAdapter(FakeAdapter):
+    """FakeAdapter that applies full fills to its positions on place_order."""
+    def place_order(self, creds, token, order):
+        res = super().place_order(creds, token, order)
+        delta = order.quantity if order.side == OrderSide.Buy else -order.quantity
+        self._positions[order.symbol] = self._positions.get(order.symbol, 0) + delta
+        return res
+
+
+def test_reconcile_matched_when_positions_equal_target():
+    # 1M capital, 50/50 -> 5000 A @100 and 2500 B @200, exactly held.
+    adapter = FakeAdapter(cash=0, positions={"A": 5000, "B": 2500},
+                          prices={"A": 100, "B": 200})
+    eng = _engine(adapter)
+    rec = eng.reconcile(pd.Series({"A": 0.5, "B": 0.5}), capital=1_000_000,
+                        price_map={"A": 100, "B": 200})
+    assert rec["matched"] and rec["n_mismatched"] == 0
+
+
+def test_reconcile_detects_unfilled_and_stale_positions():
+    adapter = FakeAdapter(cash=0, positions={"A": 4000, "OLD": 10},
+                          prices={"A": 100, "B": 200, "OLD": 50})
+    eng = _engine(adapter)
+    rec = eng.reconcile(pd.Series({"A": 0.5, "B": 0.5}), capital=1_000_000,
+                        price_map={"A": 100, "B": 200, "OLD": 50})
+    rows = {r["symbol"]: r for r in rec["rows"]}
+    assert not rec["matched"]
+    assert rows["A"]["drift_qty"] == -1000     # under-filled (4000 vs 5000)
+    assert rows["B"]["drift_qty"] == -2500     # never bought
+    assert rows["OLD"]["drift_qty"] == 10      # stale: held but not in target
+    assert rec["n_mismatched"] == 3
+    assert rec["total_abs_drift_value"] > 0
+
+
+def test_execute_attaches_reconciliation_and_matches_after_fills():
+    adapter = FillingAdapter(cash=200_000, positions={}, prices={"A": 100, "B": 100})
+    eng = _engine(adapter, dry_run=False)
+    rep = eng.execute(pd.Series({"A": 0.5, "B": 0.5}), price_map={"A": 100, "B": 100})
+    assert rep.reconciliation is not None
+    assert rep.reconciliation["matched"]       # full fills -> book equals target
+
+
+def test_dry_run_has_no_reconciliation():
+    adapter = FakeAdapter(cash=200_000, prices={"A": 100, "B": 100})
+    eng = _engine(adapter, dry_run=True)
+    rep = eng.execute(pd.Series({"A": 0.5, "B": 0.5}), price_map={"A": 100, "B": 100})
+    assert rep.reconciliation is None          # nothing placed, nothing to reconcile

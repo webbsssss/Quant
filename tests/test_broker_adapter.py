@@ -103,6 +103,19 @@ class TestZerodhaAdapter(unittest.TestCase):
         token = self.adapter.authenticate(self.creds)
         self.assertEqual(token, "paper_token")
 
+    def test_authenticate_live_refuses_without_access_token(self):
+        # Live auth must refuse loudly rather than return a placeholder token.
+        live = BrokerCredentials(api_key="k", api_secret="s", environment="live")
+        with self.assertRaises(ValueError):
+            self.adapter.authenticate(live)
+
+    def test_authenticate_live_uses_pregenerated_token(self):
+        # Pre-set the kite client so authenticate() does not import the SDK.
+        self.adapter._kite = object()
+        live = BrokerCredentials(api_key="k", api_secret="s",
+                                 access_token="ACCESS123", environment="live")
+        self.assertEqual(self.adapter.authenticate(live), "ACCESS123")
+
     def test_place_order_paper(self):
         token = self.adapter.authenticate(self.creds)
         order = Order(symbol="RELIANCE", quantity=10, side=OrderSide.Buy)

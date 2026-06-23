@@ -1191,12 +1191,19 @@ def run_live_trade(universe_label="extended", broker="paper", execute=False,
         from src.broker_adapter import get_broker_adapter
         if broker == "zerodha":
             api_key = os.environ.get("ZERODHA_API_KEY")
-            api_secret = os.environ.get("ZERODHA_API_SECRET")
-            if not (api_key and api_secret):
-                logger.error("Set ZERODHA_API_KEY / ZERODHA_API_SECRET env vars for live trading.")
+            access_token = os.environ.get("ZERODHA_ACCESS_TOKEN")
+            if not api_key:
+                logger.error("Set ZERODHA_API_KEY env var for live trading.")
+                return None
+            if not access_token:
+                logger.error("Set ZERODHA_ACCESS_TOKEN (pre-generated via the Kite "
+                             "login flow) for live Zerodha trading; the interactive "
+                             "login is not automated. See ZERODHA_SETUP.md.")
                 return None
             adapter = get_broker_adapter("zerodha")
-            creds = BrokerCredentials(api_key=api_key, api_secret=api_secret,
+            creds = BrokerCredentials(api_key=api_key,
+                                      api_secret=os.environ.get("ZERODHA_API_SECRET", ""),
+                                      access_token=access_token,
                                       totp_secret=os.environ.get("ZERODHA_TOTP"),
                                       environment="live")
         else:  # dhan
@@ -1240,6 +1247,30 @@ def run_live_trade(universe_label="extended", broker="paper", execute=False,
         if report.placed:
             ok = sum(1 for r in report.placed if r["success"])
             logger.info(f"Placed {ok}/{len(report.placed)} orders.")
+        if report.reconciliation is not None:
+            rec = report.reconciliation
+            if rec["matched"]:
+                logger.info("Reconciliation: broker positions match the target.")
+            else:
+                logger.warning(f"Reconciliation: {rec['n_mismatched']} name(s) off target "
+                               f"(total drift Rs {rec['total_abs_drift_value']:,.0f}):")
+                mismatches = [x for x in rec["rows"] if x["drift_qty"] != 0]
+                for r in mismatches[:10]:
+                    logger.warning(f"  {r['symbol']:<12} intended {r['intended_qty']:>7} "
+                                   f"actual {r['actual_qty']:>7} drift {r['drift_qty']:>+7} "
+                                   f"(Rs {r['drift_value']:,.0f})")
+        if report.reconciliation is not None:
+            rec = report.reconciliation
+            if rec["matched"]:
+                logger.info("Reconciliation: broker positions match the target.")
+            else:
+                logger.warning(f"Reconciliation: {rec['n_mismatched']} name(s) off target "
+                               f"(total drift Rs {rec['total_abs_drift_value']:,.0f}):")
+                mismatches = [x for x in rec["rows"] if x["drift_qty"] != 0]
+                for r in mismatches[:10]:
+                    logger.warning(f"  {r['symbol']:<12} intended {r['intended_qty']:>7} "
+                                   f"actual {r['actual_qty']:>7} drift {r['drift_qty']:>+7} "
+                                   f"(Rs {r['drift_value']:,.0f})")
 
     if paper is not None and not cfg.dry_run and report.placed:
         _save_paper(paper, live_dir)

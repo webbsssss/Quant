@@ -52,8 +52,9 @@ class BrokerCredentials:
     api_key: str
     api_secret: str
     totp_secret: Optional[str] = None  # For Zerodha auto-login
-    client_id: Optional[str] = None    # For Angel One
+    client_id: Optional[str] = None    # For Angel One / Dhan client id
     password: Optional[str] = None       # For login flow
+    access_token: Optional[str] = None  # Pre-generated session token (Zerodha)
     environment: str = "live"           # "live" or "paper"
 
 @dataclass
@@ -305,16 +306,17 @@ class ZerodhaAdapter(BrokerAdapter):
             logger.info("Paper mode: returning dummy token")
             return "paper_token"
 
-        self._get_kite(creds)  # initialise client / validate credentials
-
-        # In production, you would:
-        # 1. Generate login URL: kite.login_url()
-        # 2. User visits URL, gets request_token
-        # 3. Exchange: kite.generate_session(request_token, api_secret=creds.api_secret)
-        # 4. Store access_token
-
-        logger.info("Zerodha authenticate: use login_url() for production")
-        return "manual_auth_required"
+        if not creds.access_token:
+            raise ValueError(
+                "Zerodha live auth requires a pre-generated access token. Complete "
+                "the Kite login flow (request_token -> access_token) and set "
+                "ZERODHA_ACCESS_TOKEN; the interactive browser login is not "
+                "automated. See ZERODHA_SETUP.md."
+            )
+        self._get_kite(creds)  # initialise client / validate the api_key
+        # Use the caller-supplied session token directly (long-lived-token model,
+        # like Dhan). No placeholder is ever returned for a live session.
+        return creds.access_token
 
     def place_order(
         self,

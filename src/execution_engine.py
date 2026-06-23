@@ -78,6 +78,7 @@ class ExecutionReport:
     halted_reason: Optional[str] = None
     dry_run: bool = True
     capital: float = 0.0
+    reconciliation: Optional[dict] = None
 
 
 class LiveExecutionEngine:
@@ -159,6 +160,39 @@ class LiveExecutionEngine:
                 value=value, reason=f"rebalance to {w:.4f}"))
         return report
 
+    # ---- reconciliation ----
+    def reconcile(self, target_weights: pd.Series, capital: float,
+                  price_map: Optional[Dict[str, float]] = None) -> dict:
+        """Compare broker-reported positions against the intended target.
+
+        Read-only post-trade check: surfaces per-symbol drift (intended vs
+        actual quantity and its rupee value) so unfilled, partially filled, or
+        stale positions are caught after a live cycle. Uses the same target-qty
+        formula as ``plan_orders`` so "matched" means the book equals the plan.
+        """
+        current = self.current_quantities()
+        tw = target_weights[target_weights > 0]
+        target_syms = set(tw.index)
+        rows: List[dict] = []
+        total_abs_drift_value = 0.0
+        for sym in sorted(set(current) | target_syms):
+            px = self._price(sym, price_map)
+            held = int(current.get(sym, 0))
+            intended = (int((capital * float(tw[sym])) / px)
+                        if (sym in target_syms and px > 0) else 0)
+            drift = held - intended
+            drift_value = abs(drift) * px
+            total_abs_drift_value += drift_value
+            if drift != 0 or sym in target_syms:
+                rows.append({"symbol": sym, "intended_qty": intended,
+                             "actual_qty": held, "drift_qty": drift,
+                             "drift_value": round(drift_value, 2)})
+        n_mismatched = sum(1 for r in rows if r["drift_qty"] != 0)
+        return {"matched": n_mismatched == 0,
+                "n_mismatched": n_mismatched,
+                "total_abs_drift_value": round(total_abs_drift_value, 2),
+                "rows": rows}
+
     # ---- safety ----
     def preflight(self, report: ExecutionReport) -> Optional[str]:
         """Return a halt reason if any hard safety gate fails, else None."""
@@ -212,4 +246,15 @@ class LiveExecutionEngine:
                 logger.error(f"[execution] order failed: {p.order.symbol} {res.message}")
         logger.info(f"[execution] placed {sum(1 for r in report.placed if r['success'])}"
                     f"/{len(report.placed)} orders.")
+
+        # Post-trade reconciliation: verify the book now matches the target.
+        report.reconciliation = self.reconcile(target_weights, capital, price_map)
+        rec = report.reconciliation
+        if rec["matched"]:
+            logger.info("[execution] post-trade reconciliation OK: positions match target.")
+        else:
+            logger.warning(
+                f"[execution] post-trade reconciliation: {rec['n_mismatched']} name(s) "
+                f"off target (total drift Rs {rec['total_abs_drift_value']:,.0f}). "
+                f"Review fills before the next cycle.")
         return report
