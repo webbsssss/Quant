@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -132,6 +132,19 @@ class CrossSectionalConfig:
     long_short: bool = False        # long-only by default
     max_weight: float = 0.10        # per-name cap (gross)
     rebalance: str = "ME"           # month-end rebalances
+
+    # Intra-book weighting of the selected names:
+    #   "equal"       - equal-weight (default; preserves the canonical strategy)
+    #   "inverse_vol" - risk-parity-lite: weight ~ 1/trailing-vol, capped and
+    #                   renormalised. Uses only data up to each rebalance (causal).
+    #   "score"       - proportional to composite score (tilts into the signal).
+    weighting: str = "equal"
+
+    # Turnover control: per-name no-trade band (as a fraction of equity). At a
+    # rebalance, a name whose target vs current (drifted) weight differs by less
+    # than this is left untraded, cutting churn/costs on slow-moving signals.
+    # 0.0 disables (default; preserves the canonical strategy).
+    no_trade_band: float = 0.0
 
     # Volatility targeting (None disables).
     target_vol: Optional[float] = 0.12
@@ -292,6 +305,59 @@ def composite_score(close: pd.DataFrame, asof: pd.Timestamp,
     return comp.dropna()
 
 
+def _cap_and_renormalize(w: pd.Series, cap: float, n_iter: int = 8) -> pd.Series:
+    """Long-only weights summing to 1 with each <= cap, via simple water-filling.
+
+    Excess above the cap is redistributed proportionally to the still-uncapped
+    names, repeated until it converges. If the cap is infeasible (cap * n <= 1,
+    i.e. it cannot sum to 1), returns the best-effort capped vector.
+    """
+    w = w.clip(lower=0.0)
+    total = float(w.sum())
+    if total <= 0:
+        return pd.Series(1.0 / len(w), index=w.index)
+    w = w / total
+    if cap is None or cap <= 0 or cap * len(w) <= 1.0:
+        return w.clip(upper=cap) if (cap and cap > 0) else w
+    for _ in range(n_iter):
+        over = w > cap + 1e-12
+        if not over.any():
+            break
+        excess = float((w[over] - cap).sum())
+        w[over] = cap
+        under = ~over
+        under_sum = float(w[under].sum())
+        if under_sum <= 0:
+            break
+        w[under] = w[under] + excess * (w[under] / under_sum)
+    return w
+
+
+def _long_weights(longs: pd.Series, close: pd.DataFrame, asof: pd.Timestamp,
+                  cfg: CrossSectionalConfig) -> pd.Series:
+    """Causal per-name weights over the selected `longs` (index=symbols, sum=1).
+
+    Only data up to and including `asof` is used, so weights are leakage-free.
+    """
+    n = len(longs)
+    if cfg.weighting == "inverse_vol":
+        rets = close.loc[:asof].pct_change(fill_method=None)
+        vol = rets.iloc[-cfg.vol_window:].std(ddof=0).reindex(longs.index)
+        inv = (1.0 / vol).replace([np.inf, -np.inf], np.nan)
+        if inv.notna().sum() == 0:
+            return pd.Series(1.0 / n, index=longs.index)
+        inv = inv.fillna(inv.median())
+        return _cap_and_renormalize(inv, cfg.max_weight)
+    if cfg.weighting == "score":
+        # Shift so the weakest selected name gets ~zero weight; tilt into signal.
+        s = longs - longs.min()
+        if float(s.sum()) <= 0:
+            return pd.Series(1.0 / n, index=longs.index)
+        return _cap_and_renormalize(s, cfg.max_weight)
+    # "equal" (default): exact 1/k, preserving the canonical strategy.
+    return pd.Series(1.0 / n, index=longs.index)
+
+
 def build_target_weights(close: pd.DataFrame, rebalance_dates: List[pd.Timestamp],
                         cfg: CrossSectionalConfig,
                         market_rets: Optional[pd.Series] = None,
@@ -314,14 +380,18 @@ def build_target_weights(close: pd.DataFrame, rebalance_dates: List[pd.Timestamp
         longs = ordered.head(k)
 
         w = pd.Series(0.0, index=close.columns)
+        lw = _long_weights(longs, close, t, cfg)
         if cfg.long_short:
             shorts = ordered.tail(k)
-            w[longs.index] = 0.5 / len(longs)
+            w[lw.index] = 0.5 * lw.values
             w[shorts.index] = -0.5 / len(shorts)
         else:
-            w[longs.index] = 1.0 / len(longs)
+            w[lw.index] = lw.values
 
-        w = w.clip(-cfg.max_weight, cfg.max_weight)
+        # The cap is already enforced by _long_weights for the non-equal schemes;
+        # for "equal" we keep the original clip so the baseline is bit-identical.
+        if cfg.weighting == "equal":
+            w = w.clip(-cfg.max_weight, cfg.max_weight)
         rows[t] = w
 
     if not rows:
@@ -401,6 +471,13 @@ def backtest_weights(
                     if rv > 0:
                         k = min(max(cfg.target_vol / rv, cfg.vt_min), cfg.vt_max)
                         target = target * k
+
+            # No-trade band: leave sub-threshold adjustments untraded so a
+            # slow-moving signal doesn't churn the book (and pay costs) for tiny
+            # weight drifts. Names crossing the band still move fully to target.
+            if cfg.no_trade_band and cfg.no_trade_band > 0:
+                within = (target - w).abs() < cfg.no_trade_band
+                target = target.where(~within, w)
 
             trade = (target - w).abs()
             turn = float(trade.sum())
@@ -494,5 +571,101 @@ def run_cross_sectional(
         cost_model = model_for_tier(TIER_LARGE_CAP, brokerage_rate=0.0003,
                                     segment=Segment.DELIVERY)
     return backtest_weights(eval_close, target_weights, adv, cfg,
+                            cost_model=cost_model, rf_annual=rf_annual,
+                            initial_capital=initial_capital)
+
+
+
+# ------------------------------------------------------------------ #
+# Factor-config ensemble (robustness / lower PBO)
+# ------------------------------------------------------------------ #
+
+def build_ensemble_target_weights(
+    close: pd.DataFrame,
+    rebalance_dates: List[pd.Timestamp],
+    configs: List[CrossSectionalConfig],
+    market_rets: Optional[pd.Series] = None,
+    sector_map: Optional[Dict[str, str]] = None,
+    sentiment_fn=None,
+) -> pd.DataFrame:
+    """Equal-weighted average of several configs' target weights (causal).
+
+    Averaging across member configs (e.g. a range of top-quantiles) removes the
+    dependence on any single hyperparameter choice - exactly the in-sample
+    selection that PBO penalises - for a small cost in peak in-sample Sharpe.
+    Each member is built with the same leakage-free machinery as the single
+    strategy, so the blended book inherits the no-look-ahead guarantee.
+    """
+    frames = []
+    for c in configs:
+        tw = build_target_weights(close, rebalance_dates, c, market_rets=market_rets,
+                                  sector_map=sector_map, sentiment_fn=sentiment_fn)
+        if not tw.empty:
+            frames.append(tw.reindex(columns=close.columns).fillna(0.0))
+    if not frames:
+        return pd.DataFrame(columns=close.columns)
+    all_dates = sorted(set().union(*[set(f.index) for f in frames]))
+    stacked = [f.reindex(index=all_dates).fillna(0.0) for f in frames]
+    avg = sum(stacked) / float(len(stacked))
+    return avg
+
+
+def run_cross_sectional_ensemble(
+    price_dict: Dict[str, pd.DataFrame],
+    start_date,
+    end_date,
+    base_cfg: Optional[CrossSectionalConfig] = None,
+    member_quantiles=(0.10, 0.15, 0.20, 0.25, 0.30),
+    rf_annual: float = 0.065,
+    initial_capital: float = 1_000_000,
+    market_close: Optional[pd.Series] = None,
+    sector_map: Optional[Dict[str, str]] = None,
+    sentiment_dir: Optional[str] = None,
+    cost_model: Optional[MarketImpactModel] = None,
+) -> PortfolioResult:
+    """End-to-end ensemble: average target weights across `member_quantiles`
+    (all other settings inherited from `base_cfg`), then backtest the blended
+    book over [start, end]. Vol-targeting and the no-trade band from `base_cfg`
+    apply to the blended book, so the ensemble is risk-managed as a whole.
+    """
+    base_cfg = base_cfg or CrossSectionalConfig()
+    close = build_close_panel(price_dict)
+    if close.empty:
+        raise ValueError("Empty price panel.")
+    adv = compute_adv(price_dict)
+
+    eval_close = close.loc[start_date:end_date]
+    if eval_close.shape[0] < 30:
+        raise ValueError("Evaluation window too short.")
+
+    if base_cfg.use_residual_momentum:
+        if market_close is not None:
+            market_rets = market_close.reindex(close.index).ffill().pct_change()
+        else:
+            market_rets = close.pct_change().mean(axis=1)
+    else:
+        market_rets = None
+    if sector_map is None and base_cfg.sector_neutral:
+        sector_map = SECTOR_MAP
+
+    sentiment_fn = None
+    if base_cfg.w_sentiment != 0 and sentiment_dir:
+        from .news_sentiment import sentiment_scores_asof
+        symbols = list(close.columns)
+        sentiment_fn = lambda asof: sentiment_scores_asof(sentiment_dir, symbols, asof)  # noqa: E731
+
+    rebals = [pd.Timestamp(d) for d in rebalance_dates(eval_close.index, base_cfg.rebalance)]
+    members = [replace(base_cfg, top_quantile=float(q)) for q in member_quantiles]
+    target_weights = build_ensemble_target_weights(
+        close, rebals, members, market_rets=market_rets, sector_map=sector_map,
+        sentiment_fn=sentiment_fn,
+    )
+    if target_weights.empty:
+        raise ValueError("No tradeable rebalances for the ensemble.")
+
+    if cost_model is None:
+        cost_model = model_for_tier(TIER_LARGE_CAP, brokerage_rate=0.0003,
+                                    segment=Segment.DELIVERY)
+    return backtest_weights(eval_close, target_weights, adv, base_cfg,
                             cost_model=cost_model, rf_annual=rf_annual,
                             initial_capital=initial_capital)

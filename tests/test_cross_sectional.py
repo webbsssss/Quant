@@ -1,16 +1,22 @@
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 
 from src.cross_sectional import (
     SECTOR_MAP,
     CrossSectionalConfig,
+    _cap_and_renormalize,
+    _long_weights,
     _winsorized_zscore,
     backtest_weights,
     build_close_panel,
+    build_ensemble_target_weights,
     build_target_weights,
     composite_score,
     compute_adv,
     rebalance_dates,
+    run_cross_sectional_ensemble,
 )
 
 
@@ -148,3 +154,148 @@ def test_sector_neutral_demeans_within_sector():
     sectors = pd.Series({s: SECTOR_MAP[s] for s in comp.index})
     sector_means = comp.groupby(sectors).mean()
     assert sector_means.abs().max() < 1e-9   # each sector demeaned to zero
+
+
+# ------------------------------------------------------------------ #
+# Track B: portfolio construction, turnover bands, and the ensemble
+# ------------------------------------------------------------------ #
+
+def _prices_dispersed_vol(n_days=400, seed=2):
+    """Names with deliberately dispersed volatilities (V0 lowest .. V11 highest)."""
+    idx = pd.bdate_range("2020-01-01", periods=n_days)
+    rng = np.random.default_rng(seed)
+    price_dict = {}
+    vols = np.linspace(0.005, 0.030, 12)
+    for i, v in enumerate(vols):
+        rets = rng.normal(0.0006, v, n_days)
+        close = 100 * np.exp(np.cumsum(rets))
+        price_dict[f"V{i}"] = pd.DataFrame(
+            {"Open": close, "High": close * 1.01, "Low": close * 0.99,
+             "Close": close, "Volume": np.full(n_days, 1e6)}, index=idx)
+    return price_dict, vols
+
+
+def test_cap_and_renormalize_respects_cap_and_sums_to_one():
+    w = pd.Series([0.8, 0.1, 0.1], index=["a", "b", "c"])
+    capped = _cap_and_renormalize(w, cap=0.5)
+    assert abs(capped.sum() - 1.0) < 1e-9          # fully invested
+    assert (capped <= 0.5 + 1e-9).all()            # cap respected
+    assert abs(capped["a"] - 0.5) < 1e-9           # the big name hits the cap
+    # b and c absorb the redistributed excess equally.
+    assert abs(capped["b"] - capped["c"]) < 1e-9
+
+
+def test_equal_weighting_is_unchanged_by_the_new_field():
+    """weighting='equal' must reproduce the original equal-weight book exactly."""
+    price_dict, _ = _synthetic_prices()
+    close = build_close_panel(price_dict)
+    rebs = [pd.Timestamp(d) for d in rebalance_dates(close.index[-200:], "ME")]
+    a = build_target_weights(close, rebs, CrossSectionalConfig(max_weight=0.30))
+    b = build_target_weights(close, rebs,
+                             CrossSectionalConfig(max_weight=0.30, weighting="equal"))
+    pd.testing.assert_frame_equal(a, b)
+
+
+def test_inverse_vol_overweights_low_vol_names():
+    price_dict, _ = _prices_dispersed_vol()
+    close = build_close_panel(price_dict)
+    t = close.index[-1]
+    cfg = CrossSectionalConfig(weighting="inverse_vol", max_weight=1.0)
+    longs = pd.Series(0.0, index=["V0", "V5", "V11"])  # scores irrelevant for inverse-vol
+    w = _long_weights(longs, close, t, cfg)
+    assert abs(w.sum() - 1.0) < 1e-9
+    # Lower realised vol -> larger weight (V0 < V5 < V11 in vol).
+    assert w["V0"] > w["V5"] > w["V11"]
+
+
+def test_score_weighting_tilts_into_the_signal():
+    price_dict, _ = _prices_dispersed_vol()
+    close = build_close_panel(price_dict)
+    t = close.index[-1]
+    cfg = CrossSectionalConfig(weighting="score", max_weight=1.0)
+    longs = pd.Series({"V0": 2.0, "V1": 1.0, "V2": 0.5})  # composite scores
+    w = _long_weights(longs, close, t, cfg)
+    assert abs(w.sum() - 1.0) < 1e-9
+    assert w["V0"] > w["V1"] > w["V2"]             # monotone in score
+    assert w["V2"] == 0.0 or w["V2"] < w["V1"]     # weakest name shrinks toward 0
+
+
+def test_inverse_vol_build_is_causal():
+    """Scheme weights as-of t must not change when future rows are appended."""
+    price_dict, _ = _synthetic_prices()
+    close = build_close_panel(price_dict)
+    t = close.index[600]
+    cfg = CrossSectionalConfig(weighting="inverse_vol", max_weight=1.0)
+    full = build_target_weights(close, [t], cfg)
+    trunc = build_target_weights(close.loc[:t], [t], cfg)
+    pd.testing.assert_frame_equal(full, trunc)
+
+
+def test_no_trade_band_skips_subthreshold_trades_and_band_zero_is_identical():
+    # Flat prices => weights don't drift, so the only trades come from target
+    # changes. A second target that moves each name less than the band must be
+    # skipped entirely, cutting total turnover and cost.
+    idx = pd.bdate_range("2021-01-01", periods=10)
+    syms = [f"N{i}" for i in range(5)]
+    close = pd.DataFrame(100.0, index=idx, columns=syms)
+    adv = {s: 1e6 for s in syms}
+    tw = pd.DataFrame(0.0, index=[idx[2], idx[6]], columns=syms)
+    tw.loc[idx[2]] = [0.25, 0.25, 0.25, 0.25, 0.0]
+    tw.loc[idx[6]] = [0.24, 0.24, 0.24, 0.24, 0.04]   # every name moves <= 0.04
+
+    no_band = backtest_weights(close, tw, adv,
+                               CrossSectionalConfig(target_vol=None, no_trade_band=0.0))
+    banded = backtest_weights(close, tw, adv,
+                              CrossSectionalConfig(target_vol=None, no_trade_band=0.05))
+    # The sub-threshold second rebalance is suppressed -> strictly less churn/cost.
+    assert banded.turnover.sum() < no_band.turnover.sum()
+    assert banded.total_cost_inr < no_band.total_cost_inr
+
+    # A zero band must be a no-op vs the default (no band) on real-ish data.
+    price_dict, _ = _synthetic_prices()
+    p_close = build_close_panel(price_dict)
+    p_adv = compute_adv(price_dict)
+    eval_close = p_close.loc[p_close.index[300]:]
+    rebs = [pd.Timestamp(d) for d in rebalance_dates(eval_close.index, "ME")]
+    cfg0 = CrossSectionalConfig(target_vol=None)
+    p_tw = build_target_weights(p_close, rebs, cfg0)
+    base = backtest_weights(eval_close, p_tw, p_adv, cfg0)
+    zero = backtest_weights(eval_close, p_tw, p_adv,
+                            CrossSectionalConfig(target_vol=None, no_trade_band=0.0))
+    pd.testing.assert_series_equal(base.equity, zero.equity)
+
+
+def test_ensemble_weights_are_the_member_average_and_causal():
+    price_dict, _ = _synthetic_prices()
+    close = build_close_panel(price_dict)
+    rebs = [pd.Timestamp(d) for d in rebalance_dates(close.index[-200:], "ME")]
+    base = CrossSectionalConfig(max_weight=1.0)
+    members = [replace(base, top_quantile=q) for q in (0.20, 0.40)]
+
+    ens = build_ensemble_target_weights(close, rebs, members)
+    m0 = build_target_weights(close, rebs, members[0]).reindex(
+        index=ens.index, columns=ens.columns).fillna(0.0)
+    m1 = build_target_weights(close, rebs, members[1]).reindex(
+        index=ens.index, columns=ens.columns).fillna(0.0)
+    pd.testing.assert_frame_equal(ens, (m0 + m1) / 2.0)
+    # Long-only and fully invested each rebalance.
+    assert (ens.sum(axis=1) - 1.0).abs().max() < 1e-9
+
+    # Causal: blended weights as-of t are unchanged by future data.
+    t = rebs[-1]
+    full = build_ensemble_target_weights(close, [t], members)
+    trunc = build_ensemble_target_weights(close.loc[:t], [t], members)
+    pd.testing.assert_frame_equal(full, trunc)
+
+
+def test_run_cross_sectional_ensemble_smoke():
+    price_dict, _ = _synthetic_prices()
+    close = build_close_panel(price_dict)
+    res = run_cross_sectional_ensemble(
+        price_dict, close.index[300], close.index[-1],
+        base_cfg=CrossSectionalConfig(target_vol=None, max_weight=1.0),
+        member_quantiles=(0.20, 0.40),
+    )
+    assert (res.equity > 0).all()
+    assert res.rebalances > 0
+    assert res.total_cost_inr > 0

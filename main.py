@@ -1332,7 +1332,8 @@ def run_cross_sectional_report(start_date, end_date, long_short=False,
                                target_vol=0.12, top_quantile=0.20,
                                residual_momentum=False, sector_neutral=False,
                                use_sentiment=False, sentiment_weight=0.5,
-                               universe="extended", cost_tier="large"):
+                               universe="extended", cost_tier="large",
+                               cs_ensemble=False):
     """Cross-sectional factor strategy (momentum + low-vol), benchmarked against
     NIFTY / equal-weight with Deflated Sharpe + PBO over a top-quantile grid.
     """
@@ -1424,11 +1425,33 @@ def run_cross_sectional_report(start_date, end_date, long_short=False,
         logger.error("Cross-sectional strategy produced no usable results.")
         return None
 
+    curve_label = f"Cross-sectional (top {int(top_quantile*100)}%)"
+    if cs_ensemble:
+        from src.cross_sectional import run_cross_sectional_ensemble
+        base_cfg = CrossSectionalConfig(
+            w_momentum=1.0, w_lowvol=1.0, w_reversal=0.0, top_quantile=top_quantile,
+            long_short=long_short, target_vol=target_vol,
+            use_residual_momentum=residual_momentum, sector_neutral=sector_neutral,
+            w_sentiment=(sentiment_weight if use_sentiment else 0.0),
+        )
+        try:
+            ens = run_cross_sectional_ensemble(
+                price_dict, start_date, end_date, base_cfg=base_cfg,
+                rf_annual=rf_annual, market_close=market_close, sector_map=sec_map,
+                sentiment_dir=sentiment_dir, cost_model=cost_model,
+            )
+            primary_equity, primary_diag = ens.equity, ens
+            curve_label = "Cross-sectional ENSEMBLE (top-quantile blend)"
+            logger.info(f"Ensemble blend: avg_turnover={ens.avg_turnover:.2f} "
+                        f"avg_holdings={ens.avg_holdings:.0f}")
+        except Exception as e:
+            logger.warning(f"Ensemble failed ({e}); falling back to single config.")
+
     strat_returns = equity_to_returns(primary_equity)
     returns_matrix = pd.DataFrame(config_returns).dropna(how="any")
 
     report = BenchmarkReport(rf_annual=rf_annual)
-    report.add_curve(f"Cross-sectional (top {int(top_quantile*100)}%)", primary_equity)
+    report.add_curve(curve_label, primary_equity)
 
     nifty = _load_nifty50_long(start_date, end_date)
     if nifty is not None:
@@ -1861,6 +1884,7 @@ def main():
     parser.add_argument("--cs-use-sentiment", action="store_true", help="Cross-sectional: apply the point-in-time news-sentiment soft overlay")
     parser.add_argument("--cs-sentiment-weight", type=float, default=0.5, help="Cross-sectional: weight of the sentiment overlay z-score")
     parser.add_argument("--cs-universe", type=str, default="extended", choices=["extended", "midsmall"], help="Cross-sectional universe: large/mid-cap 'extended' or 'midsmall'")
+    parser.add_argument("--cs-ensemble", action="store_true", help="Cross-sectional: use the top-quantile factor-config ensemble (blends quantiles; robust to the quantile choice - recommended for midcaps where the quantile PBO is high)")
     parser.add_argument("--cs-cost-tier", type=str, default="large", choices=["large", "mid", "small"], help="Cross-sectional liquidity/cost tier for impact model")
     parser.add_argument("--update-sentiment", action="store_true", help="Fetch + score + append today's news sentiment (point-in-time store)")
     parser.add_argument("--sentiment-backend", type=str, default="lexicon", choices=["lexicon", "finbert"], help="Sentiment scoring backend")
@@ -1996,6 +2020,7 @@ def main():
             sentiment_weight=args.cs_sentiment_weight,
             universe=args.cs_universe,
             cost_tier=args.cs_cost_tier,
+            cs_ensemble=args.cs_ensemble,
         )
 
     # STEP 5e: Reproducible evidence pack
