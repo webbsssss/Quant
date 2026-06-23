@@ -1950,7 +1950,8 @@ def main():
     parser.add_argument("--grid-threshold", action="store_true", help="Grid-search signal threshold [0.50..0.65] for best Sharpe")
     parser.add_argument("--import-fii-dii-csv", type=str, default=None, metavar="PATH", help="Import a manually-downloaded FII/DII CSV from NSE into data/macro/fii_dii_history.csv")
     parser.add_argument("--run-all", action="store_true", help="Run full pipeline (collect -> features -> train -> backtest)")
-    parser.add_argument("--dashboard", action="store_true", help="Launch Streamlit web dashboard")
+    parser.add_argument("--dashboard", action="store_true", help="Launch the Streamlit RESEARCH dashboard (backtest evidence, validation, live status)")
+    parser.add_argument("--cockpit", action="store_true", help="Launch the Streamlit CONTROL CENTER cockpit (live quotes, news, targets, one-click rebalance, treasury, risk)")
     parser.add_argument("--strategy", type=str, default="ml", choices=["ml", "momentum"], help="Signal strategy: ml (XGBoost) or momentum (SMA/ADX/Bollinger)")
     parser.add_argument("--pooled", action="store_true", help="Use pooled multi-stock ML model (train one model on all symbols)")
     parser.add_argument("--paper-trade", action="store_true", help="Run live paper trading loop (requires broker credentials)")
@@ -1970,7 +1971,7 @@ def main():
             or args.evidence_pack or args.live_update or args.survivorship
             or args.live_trade or args.deposit or args.withdraw or args.profit_report
             or args.update_sentiment or args.paper_trade
-            or args.import_fii_dii_csv or args.run_all or args.dashboard):
+            or args.import_fii_dii_csv or args.run_all or args.dashboard or args.cockpit):
         parser.print_help()
         return
 
@@ -2110,15 +2111,23 @@ def main():
     # STEP 6: Paper trading loop
     if args.paper_trade:
         run_paper_trading(symbols, args.strategy, args.capital, args.duration_days)
-    # Launch Streamlit Dashboard
+    # Launch Streamlit UIs
     if args.dashboard:
-        logger.info("Launching Streamlit research dashboard...")
+        logger.info("Launching Streamlit research dashboard (dashboard_app.py)...")
         try:
             subprocess.run(["streamlit", "run", "dashboard_app.py"], check=True)
         except KeyboardInterrupt:
             logger.info("Dashboard stopped.")
         except Exception as e:
             logger.error(f"Failed to launch Streamlit dashboard: {e}")
+    if args.cockpit:
+        logger.info("Launching Streamlit control center cockpit (control_center.py)...")
+        try:
+            subprocess.run(["streamlit", "run", "control_center.py"], check=True)
+        except KeyboardInterrupt:
+            logger.info("Cockpit stopped.")
+        except Exception as e:
+            logger.error(f"Failed to launch Streamlit cockpit: {e}")
 
 if __name__ == "__main__":
     main()

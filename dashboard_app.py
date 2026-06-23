@@ -35,12 +35,7 @@ from src.dashboard_data import (
     load_treasury,
     performance_table,
 )
-
-ACCENT = "#f97316"
-GREEN = "#22c55e"
-RED = "#ef4444"
-BLUE = "#38bdf8"
-GREY = "#64748b"
+from src.ui_theme import ACCENT, BLUE, GREEN, GREY, RED
 
 st.set_page_config(page_title="Quant Research Dashboard",
                    layout="wide", initial_sidebar_state="expanded")
