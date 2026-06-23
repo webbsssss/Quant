@@ -141,6 +141,41 @@ numbers were partly fictional.
 
 ---
 
+## 5b. Portfolio construction & robustness (Track B)
+
+A reproducible A/B harness (`tools/ab_experiment.py`) tested three config-driven,
+leakage-free ideas against the equal-weight baseline on the same cached data
+(midsmall / extended, 2019-01 -> 2026-06). Honest results:
+
+- **Intra-book weighting (inverse-vol, score-proportional)** does *not* improve
+  risk-adjusted return. Inverse-vol roughly matched the baseline (Sharpe 1.17 vs
+  1.25 midsmall; 0.52 vs 0.54 extended); score-weighting hurt large caps badly
+  (0.16). Reason: low-volatility is already a factor in the score *and* the book
+  is vol-targeted, so equal-weight is already a strong, diversified default.
+  **Equal-weight stays the default**; the schemes are exposed as
+  `CrossSectionalConfig.weighting` for research/capacity use.
+- **No-trade band** (`CrossSectionalConfig.no_trade_band`) is a turnover/capacity
+  tool, not alpha. A 0.02 band cut costs ~17% and turnover 0.52->0.45 but moved
+  Sharpe only marginally (slightly down on midsmall, slightly up on extended -
+  within noise); a ~0.005 band is essentially free. **Default 0.0**; exposed for
+  larger AUM where capacity bites.
+- **Factor-config ensemble** (`--cs-ensemble`, `run_cross_sectional_ensemble`) is
+  the real robustness win for **midcaps**. Blending the top-quantile grid
+  (0.10..0.30) instead of picking one yields Sharpe **1.21** (vs 1.25 for the
+  in-sample-best single quantile) with slightly lower turnover - while removing a
+  quantile choice whose **PBO is 82%** (the in-sample-best quantile very likely
+  disappoints out-of-sample). Ensemble DSR vs the expected best-of-grid is 99.6%.
+  For large caps the quantile PBO is already low (~15%), so ensembling just
+  dilutes (blends in a weak q=0.10) and is not recommended there.
+
+Takeaway: the documented headline (single-config, equal-weight) is **unchanged**;
+the net-new, defensible improvement is the **ensemble for the midcap book**,
+which trades ~0.04 of peak Sharpe to eliminate an 82%-overfit hyperparameter
+choice. Reproduce: `python tools/ab_experiment.py --universe midsmall` or
+`python main.py --cross-sectional --cs-universe midsmall --cs-residual-momentum --cs-ensemble`.
+
+---
+
 ## 6. Reproduce everything (one command each)
 
 ```bash
