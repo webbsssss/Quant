@@ -34,8 +34,9 @@ python main.py --deposit 500000 --live-trade --trade-universe midsmall
 python main.py --live-trade --trade-universe midsmall --execute
 python main.py --profit-report --trade-universe midsmall
 
-# 7. Launch the interactive research dashboard (reads the artifacts above)
-python main.py --dashboard                 # or: streamlit run dashboard_app.py
+# 7. Launch a UI: research dashboard (reads the artifacts above) or the live cockpit
+python main.py --dashboard                 # research: evidence, validation, live status
+python main.py --cockpit                   # cockpit: quotes, targets, rebalance, treasury, risk
 ```
 
 All evaluation is deterministic given the cached price data in `data/`. Results,
@@ -95,7 +96,8 @@ quant_trading_system/
 ├── docs/PROJECT_OVERVIEW.md    # Architecture, results, definitions
 ├── main.py               # CLI entry point for the full pipeline
 ├── dashboard_app.py      # Streamlit research dashboard (entry point)
-├── dashboard.py          # Dashboard UI components
+├── control_center.py     # Streamlit live cockpit (entry point)
+├── dashboard.py          # Back-compat shim -> runs dashboard_app.py
 ├── requirements.txt
 └── README.md
 ```
@@ -173,9 +175,14 @@ engineer.save_features(features_df, "RELIANCE")
 engineer.process_all_stocks(["RELIANCE", "TCS", "HDFCBANK"])
 ```
 
-### Bloomberg-style Trading Terminal (Dashboard)
+### Two UIs — research dashboard & live cockpit
+
+The project ships **two** Streamlit views that share a data layer (`dashboard_data`)
+and a theme (`src/ui_theme.py`):
+
+**1. Research dashboard** — backtest evidence, validation, live status (read-only):
 ```bash
-streamlit run dashboard_app.py        # or: python main.py --dashboard
+python main.py --dashboard            # or: streamlit run dashboard_app.py
 ```
 Tabs:
 - **Overview**: headline metrics, DSR/PBO gauges, equity curve vs benchmarks
@@ -185,6 +192,16 @@ Tabs:
 - **Live & Targets**: forward track record and current target portfolio
 - **Treasury**: invested capital, MTM equity, withdrawable profit
 - **Terminal**: single-stock candlesticks with SMA/RSI
+
+**2. Control center (cockpit)** — day-to-day live operations:
+```bash
+python main.py --cockpit              # or: streamlit run control_center.py
+```
+Tabs: **Markets** (live watchlist + chart), **News** (+ per-stock sentiment),
+**Signals & Targets**, **Portfolio** (one-click rebalance cycle, gated & dry-run
+by default), **Treasury** (capital, withdrawable, manual money-movement steps),
+**Risk** (kill switch). Orders route through the same gated CLI path, so the
+cockpit never bypasses the execution safety checks.
 
 ### Broker Adapter (paper + Zerodha + Dhan)
 ```python
