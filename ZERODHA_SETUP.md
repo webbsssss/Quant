@@ -1,127 +1,85 @@
-# Zerodha Paper Trading Setup
+# Zerodha (Kite Connect) Setup
 
-## Step 1: Create a Zerodha Account
-1. Go to https://zerodha.com/open-account
-2. Complete KYC (PAN, Aadhaar, bank details)
-3. Account activation takes 24-48 hours
+This wires the **Zerodha** live broker into the gated execution path. For research,
+backtesting, and paper trading you do **not** need any of this — the paper adapter
+simulates fills against real prices. Set this up only when you intend to route real
+orders, and only after the forward track record justifies it.
 
-## Step 2: Enable Kite Connect API
-1. Login to https://kite.zerodha.com
-2. Go to **Console** -> **Apps** -> **Create New App**
-3. Select **Kite Connect**
-4. Pay Rs 2000/month API fee (required for live trading)
-   - For paper testing, you can use the free delayed data first
-5. You will receive:
-   - `API Key`
-   - `API Secret`
+> Looking for the simpler long-lived-token path? See **[`DHAN_SETUP.md`](DHAN_SETUP.md)**.
 
-## Step 3: Set Up Credentials File
+## 1. Account + API access
 
-Create a file named `.env` in your project root:
+1. Open a Zerodha account: https://zerodha.com/open-account (KYC: PAN, Aadhaar, bank).
+2. Create a Kite Connect app: https://kite.trade -> **Create new app** -> **Kite Connect**.
+3. Kite Connect carries a monthly API fee. You receive an **API Key** and **API Secret**.
 
-```bash
-# .env - NEVER commit this file to git
-ZERODHA_API_KEY=your_api_key_here
-ZERODHA_API_SECRET=your_api_secret_here
-ZERODHA_TOTP_SECRET=your_totp_secret_here  # Optional: for auto-login
-```
-
-Or create a JSON config file:
-
-```powershell
-# config/broker_credentials.json
-{
-    "api_key": "your_api_key",
-    "api_secret": "your_api_secret",
-    "environment": "paper"
-}
-```
-
-## Step 4: Install Kite Connect SDK
+## 2. Install the SDK
 
 ```powershell
 pip install kiteconnect
 ```
 
-## Step 5: Test Authentication
+The SDK is lazy-imported: the project runs fine without it until you actually route
+a live Zerodha order.
 
-Run the test script:
+## 3. Provide credentials (environment variables)
 
-```powershell
-$env:PYTHONPATH="c:\Users\nuts\quant_trading_system"
-python -c "
-from src.broker_adapter import ZerodhaBrokerAdapter, BrokerCredentials
+The CLI reads these from the environment (store them in a `.env` file, which is
+already git-ignored — never commit secrets):
 
-creds = BrokerCredentials(
-    api_key='your_api_key',
-    api_secret='your_api_secret',
-    environment='paper'
-)
-
-broker = ZerodhaBrokerAdapter()
-token = broker.authenticate(creds)
-print(f'Token: {token[:20]}...')
-
-funds = broker.get_funds(creds, token)
-print(f'Available: INR {funds.available_cash:,.2f}')
-"
+```bash
+ZERODHA_API_KEY=your_api_key
+ZERODHA_API_SECRET=your_api_secret
+ZERODHA_TOTP=your_totp_secret   # optional, for automated login
 ```
 
-## Step 6: Run Paper Trading
+## 4. Smoke-test the wiring (no real credentials needed)
 
-The system already supports paper trading via `PaperBrokerAdapter`.
-
-### Option A: Dashboard Mode (Recommended)
-
-```powershell
-streamlit run dashboard.py
-```
-
-In the sidebar:
-- Select **"Paper Trading"** mode
-- Set capital to Rs 500,000 (default)
-- Toggle **"Auto-trade signals"** ON
-- The dashboard will:
-  1. Fetch live prices every 5 minutes
-  2. Generate momentum or ML signals
-  3. Route orders through `PaperBrokerAdapter`
-  4. Log all trades to `data/trading_log.db`
-
-### Option B: Headless Mode
+The `paper` environment short-circuits authentication, so you can verify the
+adapter resolves before going live:
 
 ```powershell
-$env:PYTHONPATH="c:\Users\nuts\quant_trading_system"
-python main.py --paper-trade --symbols RELIANCE,TCS,HDFCBANK `
-    --strategy momentum --capital 500000 `
-    --duration-days 56  # 8 weeks minimum
+$env:PYTHONPATH="."
+python -c "from src.broker_adapter import get_broker_adapter, BrokerCredentials; b=get_broker_adapter('zerodha'); print(b.authenticate(BrokerCredentials(api_key='x', api_secret='y', environment='paper')))"
+# -> paper_token
 ```
 
-## Step 7: Monitor and Measure
+## 5. Run an execution cycle
 
-Key metrics to track during paper trading:
-
-| Metric | Target | How to Check |
-|--------|--------|-------------|
-| Simulation gap vs backtest | < 5% | Compare paper P&L with walk-forward |
-| Slippage per trade | < 0.1% | Compare fill vs signal price |
-| Signal latency | < 30 sec | Check timestamp diffs in DB |
-| Max drawdown | < 10% | Dashboard risk panel |
-| Win rate | > 45% | Trade logger summary |
-
-After 8 weeks, run:
+Orders always go through the same gated engine. It is **dry-run by default**;
+routing real orders requires **both** `--execute` and `--i-understand-live`:
 
 ```powershell
-python -c "
-from src.trade_logger import TradeLogger
-tlog = TradeLogger()
-summary = tlog.get_trade_summary(days=56)
-print(summary)
-"
+# Dry-run plan against the midcap targets (no orders placed)
+python main.py --live-trade --broker zerodha --trade-universe midsmall
+
+# Place real orders (gated)
+python main.py --live-trade --broker zerodha --trade-universe midsmall --execute --i-understand-live
 ```
 
-## Important Notes
+Capital and profit accounting (manual money movement is required by regulation):
 
-- **Paper mode uses delayed prices** (15-min delay for free tier). For true latency testing, upgrade to Kite Connect paid tier.
-- **Do NOT commit `.env` or credentials** to git. Add to `.gitignore`.
-- **Kill switch is active**: If drawdown exceeds 5%, paper trading halts automatically. Reset manually in dashboard.
-- **Trade only 1-2 symbols** during the first 2 weeks to debug execution logic before scaling to all 5.
+```powershell
+python main.py --deposit 500000 --trade-universe midsmall
+python main.py --profit-report --trade-universe midsmall
+```
+
+## 6. Interactive cockpit
+
+```powershell
+streamlit run control_center.py     # day-to-day cockpit (quotes, targets, rebalance, risk)
+streamlit run dashboard_app.py      # research view (backtest evidence + validation)
+```
+
+## Honest status / caveats
+
+- **Access-token exchange is manual.** Kite Connect requires an interactive
+  `request_token -> access_token` login each session. The bundled `ZerodhaAdapter`
+  initialises the client and validates the API key, but it does **not** automate the
+  browser login — you must complete the Kite login flow and supply the resulting
+  access token. Until that is wired, prefer **paper** for testing, or use **Dhan**
+  (long-lived token, see `DHAN_SETUP.md`) for a simpler end-to-end live path.
+- **Safety gates always apply:** dry-run default, file-based kill switch, and order
+  caps in the execution engine. Money in/out is manual (brokers expose no payout API).
+- **Never commit `.env` or any credential file.** `.env`, `*.key`, and
+  `zerodha_token.json` are already git-ignored.

@@ -69,7 +69,7 @@ quant_trading_system/
 ├── src/
 │   ├── backtesting.py          # Backtest engine, next-open fills, metrics
 │   ├── benchmark.py            # Benchmarks, Deflated Sharpe, PBO (CSCV)
-│   ├── broker_adapter.py       # Broker interface (paper + Zerodha)
+│   ├── broker_adapter.py       # Broker interface (paper + Zerodha + Dhan)
 │   ├── config.py               # Universes and global constants
 │   ├── cross_sectional.py      # Cross-sectional factor strategy
 │   ├── dashboard_data.py       # Data access layer for the dashboard
@@ -186,7 +186,7 @@ Tabs:
 - **Treasury**: invested capital, MTM equity, withdrawable profit
 - **Terminal**: single-stock candlesticks with SMA/RSI
 
-### Broker Adapter & Paper Trading
+### Broker Adapter (paper + Zerodha + Dhan)
 ```python
 from src import get_broker_adapter, Order, OrderSide
 
@@ -194,8 +194,10 @@ from src import get_broker_adapter, Order, OrderSide
 broker = get_broker_adapter("paper", initial_balance=500000)
 result = broker.place_order(creds, token, Order(symbol="RELIANCE", quantity=10, side=OrderSide.Buy))
 
-# Live trading via Zerodha Kite Connect
-broker = get_broker_adapter("zerodha")
+# Live brokers are gated behind explicit confirmation (see the setup docs):
+#   Zerodha Kite Connect -> pip install kiteconnect   (see ZERODHA_SETUP.md)
+#   Dhan DhanHQ v2        -> pip install dhanhq        (see DHAN_SETUP.md)
+broker = get_broker_adapter("dhan")
 ```
 
 ### Risk Overlay & Kill Switch
@@ -265,7 +267,8 @@ What remains:
 
 - **Point-in-time / delisting-inclusive data** to remove survivorship bias from
   absolute returns (needs a paid data source).
-- **Broker integrations** beyond the paper adapter and Zerodha stub.
+- **Additional broker integrations** beyond the current paper, Zerodha, and Dhan
+  adapters (and hardening the live order/reconciliation path before real capital).
 - **Live capital deployment** once the forward track record accrues enough
   history to justify it.
 - **Fundamentals and news-sentiment alpha**, which currently accrue forward

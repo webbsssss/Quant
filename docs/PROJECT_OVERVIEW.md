@@ -32,7 +32,7 @@ headline returns.
                           │  FORWARD VALIDATION & EXECUTION               │
                           │  live_tracker.py     (timestamped signal log) │
                           │  execution_engine.py (orders + safety gates)  │
-                          │  broker_adapter.py   (paper / Zerodha)        │
+                          │  broker_adapter.py   (paper / Zerodha / Dhan) │
                           │  treasury.py         (capital ledger / P&L)   │
                           └─────────────────────────────────────────────┘
                                  main.py = CLI orchestrator
