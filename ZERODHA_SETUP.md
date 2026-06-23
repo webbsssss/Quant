@@ -1,7 +1,7 @@
 # Zerodha (Kite Connect) Setup
 
 This wires the **Zerodha** live broker into the gated execution path. For research,
-backtesting, and paper trading you do **not** need any of this — the paper adapter
+backtesting, and paper trading you do **not** need any of this - the paper adapter
 simulates fills against real prices. Set this up only when you intend to route real
 orders, and only after the forward track record justifies it.
 
@@ -25,7 +25,7 @@ a live Zerodha order.
 ## 3. Provide credentials (environment variables)
 
 The CLI reads these from the environment (store them in a `.env` file, which is
-already git-ignored — never commit secrets):
+already git-ignored - never commit secrets):
 
 ```bash
 ZERODHA_API_KEY=your_api_key

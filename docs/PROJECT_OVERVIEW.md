@@ -58,7 +58,7 @@ no look-ahead -> validate with DSR/PBO -> log forward signals -> execute (paper)
 > (Sharpe ~1.21) rather than the single best quantile (1.25), because the
 > single-quantile choice carries ~82% PBO. The ensemble is steadier in the most
 > recent sub-period; the single-config is retained in the evidence for
-> comparison. See §5b and `data/results/EVIDENCE_midsmall.md`.
+> comparison. See section 5b and `data/results/EVIDENCE_midsmall.md`.
 
 **Honest interpretation:**
 - Large caps: beats NIFTY *risk-adjusted* but **does not beat equal-weight** ->
@@ -105,7 +105,7 @@ no look-ahead -> validate with DSR/PBO -> log forward signals -> execute (paper)
 
 ---
 
-## 4. The three look-ahead bugs I found and fixed (emphasise this)
+## 4. The three look-ahead bugs I found and fixed
 
 1. **Walk-forward embargo mismatch:** labels span 20 *trading rows* forward, but
    the embargo was applied in *calendar days* (~14 trading days) - so the last

@@ -1,8 +1,8 @@
-# Forward Out-of-Sample Track Record — extended
+# Forward Out-of-Sample Track Record - extended
 
 - Inception: **2026-06-19**  |  As of: **2026-06-23**  |  Updated: 2026-06-23T13:26:25
 - Strategy: residual-momentum + low-vol, sector-neutral, long-only, top 20%, 12% vol target; monthly rebalance; large-cap costs; net of costs.
-- Provenance: every target below is appended to `C:\Users\nuts\quant_trading_system\data\live\extended\signals_log.csv` at generation time and never rewritten — this is the out-of-sample proof.
+- Provenance: every target below is appended to `C:\Users\nuts\quant_trading_system\data\live\extended\signals_log.csv` at generation time and never rewritten - this is the out-of-sample proof.
 
 - **Days live: 3**  (track record is still young; significance grows with time)
 

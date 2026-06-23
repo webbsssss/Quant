@@ -1,4 +1,4 @@
-# Evidence Pack — Cross-Sectional Factor Strategy (Large/Mid-cap (extended), India)
+# Evidence Pack - Cross-Sectional Factor Strategy (Large/Mid-cap (extended), India)
 
 ## How to reproduce
 ```bash
@@ -65,5 +65,5 @@ Strategy beat NIFTY in **6/8** calendar years (mean annual excess **+3.6%**).
 - **Risk-managed beta, not selection alpha.** Beats NIFTY on a risk-adjusted basis with lower drawdown, but the market-neutral long/short shows ~zero alpha. The edge is disciplined risk control.
 - **Does not beat equal-weight** of the same universe on return.
 - **Survivorship:** current liquid set applied historically; mild for large caps (NIFTY breakeven above is well outside the 1-4% range).
-- **No look-ahead:** walk-forward embargo ≥ label horizon, signals filled at next-bar open, factor scores use only data up to each rebalance.
+- **No look-ahead:** walk-forward embargo >= label horizon, signals filled at next-bar open, factor scores use only data up to each rebalance.
 - **Costs:** market-impact + full Indian regulatory costs charged on turnover; benchmarks are gross (conservative for the strategy).

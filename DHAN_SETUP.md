@@ -4,7 +4,7 @@ Dhan is the project's primary **live** broker path: it uses a long-lived
 client-id + access-token pair (no per-session interactive login), so it wires
 end-to-end more cleanly than the Zerodha adapter.
 
-For research, backtesting, and paper trading you do **not** need any of this —
+For research, backtesting, and paper trading you do **not** need any of this -
 the paper adapter simulates fills against real prices. Set this up only when you
 intend to route real orders, and only after the forward track record justifies it.
 
@@ -26,7 +26,7 @@ route a live Dhan order.
 ## 3. Provide credentials (environment variables)
 
 The CLI and the cockpit read these from the environment (store them in a `.env`
-file, which is already git-ignored — never commit secrets):
+file, which is already git-ignored - never commit secrets):
 
 ```bash
 DHAN_CLIENT_ID=your_client_id
@@ -67,7 +67,7 @@ sidebar; otherwise it stays in **Paper** mode.
 
 ## 6. Capital + profit accounting
 
-Money in/out is **manual by SEBI/RBI rules** — brokers expose no deposit/payout
+Money in/out is **manual by SEBI/RBI rules** - brokers expose no deposit/payout
 API. Add funds in the Dhan app, then record movements in the ledger:
 
 ```powershell

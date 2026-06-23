@@ -1,8 +1,8 @@
-# Forward Out-of-Sample Track Record — midsmall
+# Forward Out-of-Sample Track Record - midsmall
 
 - Inception: **2026-06-19**  |  As of: **2026-06-23**  |  Updated: 2026-06-23T16:27:06
 - Strategy: residual-momentum + low-vol, long-only, top 20%, 12% vol target; monthly rebalance; mid-cap costs; net of costs.
-- Provenance: every target below is appended to `c:\Users\nuts\quant_trading_system\data\live\midsmall\signals_log.csv` at generation time and never rewritten — this is the out-of-sample proof.
+- Provenance: every target below is appended to `c:\Users\nuts\quant_trading_system\data\live\midsmall\signals_log.csv` at generation time and never rewritten - this is the out-of-sample proof.
 
 - **Days live: 3**  (track record is still young; significance grows with time)
 

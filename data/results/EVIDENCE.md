@@ -1,4 +1,4 @@
-# Evidence Pack — Cross-Sectional Factor Strategy (India)
+# Evidence Pack - Cross-Sectional Factor Strategy (India)
 
 ## How to reproduce
 ```bash
@@ -57,7 +57,7 @@ Strategy beat NIFTY in **6/8** calendar years (mean annual excess **+3.6%**).
 ## Honest caveats (read before believing any number)
 
 - **Risk-managed beta, not selection alpha.** The strategy beats the NIFTY on a risk-adjusted basis with lower drawdown, but a market-neutral long/short of the same factors shows ~zero alpha (PBO ~50%). The edge is disciplined risk control, not stock-picking skill.
-- **Does not beat equal-weight** of the same universe on return — that benchmark is shown in the table above.
+- **Does not beat equal-weight** of the same universe on return - that benchmark is shown in the table above.
 - **Survivorship:** the universe is a current liquid set applied historically, which mildly flatters results.
-- **No look-ahead:** walk-forward embargo ≥ label horizon, signals filled at next-bar open, factor scores use only data up to each rebalance.
+- **No look-ahead:** walk-forward embargo >= label horizon, signals filled at next-bar open, factor scores use only data up to each rebalance.
 - **Costs:** market-impact + full Indian regulatory costs charged on turnover; benchmarks are gross (conservative for the strategy).

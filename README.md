@@ -175,12 +175,12 @@ engineer.save_features(features_df, "RELIANCE")
 engineer.process_all_stocks(["RELIANCE", "TCS", "HDFCBANK"])
 ```
 
-### Two UIs — research dashboard & live cockpit
+### Two UIs - research dashboard & live cockpit
 
 The project ships **two** Streamlit views that share a data layer (`dashboard_data`)
 and a theme (`src/ui_theme.py`):
 
-**1. Research dashboard** — backtest evidence, validation, live status (read-only):
+**1. Research dashboard** - backtest evidence, validation, live status (read-only):
 ```bash
 python main.py --dashboard            # or: streamlit run dashboard_app.py
 ```
@@ -193,7 +193,7 @@ Tabs:
 - **Treasury**: invested capital, MTM equity, withdrawable profit
 - **Terminal**: single-stock candlesticks with SMA/RSI
 
-**2. Control center (cockpit)** — day-to-day live operations:
+**2. Control center (cockpit)** - day-to-day live operations:
 ```bash
 python main.py --cockpit              # or: streamlit run control_center.py
 ```

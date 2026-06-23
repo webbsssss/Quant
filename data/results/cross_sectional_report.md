@@ -1,4 +1,4 @@
-# Cross-Sectional Factor Strategy — Benchmark Report
+# Cross-Sectional Factor Strategy - Benchmark Report
 
 ## Performance vs benchmarks
 
