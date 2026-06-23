@@ -54,6 +54,12 @@ no look-ahead -> validate with DSR/PBO -> log forward signals -> execute (paper)
 | _Benchmark: Buy & Hold NIFTY 50_ | 11.3% | 0.27 | -38% | - | - |
 | _Benchmark: Equal-weight universe_ | 20.0% | 0.72 | -37% | - | - |
 
+> Note: the midcap **evidence pack now leads with the top-quantile _ensemble_**
+> (Sharpe ~1.21) rather than the single best quantile (1.25), because the
+> single-quantile choice carries ~82% PBO. The ensemble is steadier in the most
+> recent sub-period; the single-config is retained in the evidence for
+> comparison. See §5b and `data/results/EVIDENCE_midsmall.md`.
+
 **Honest interpretation:**
 - Large caps: beats NIFTY *risk-adjusted* but **does not beat equal-weight** ->
   this is **risk-managed beta**, not stock-selection skill. A market-neutral
