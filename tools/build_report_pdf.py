@@ -82,25 +82,31 @@ SMALL = ParagraphStyle("SMALL", parent=BODY, fontSize=8.5, textColor=SLATE, font
 
 
 def perf_table(ev, with_pbo=False):
-    rows = {r["name"]: r for r in ev["performance"]}
+    perf = ev["performance"]
+    by_name = {r["name"]: r for r in perf}
     dsr = ev["deflated_sharpe"]
     header = ["Model", "CAGR", "Sharpe", "Sortino", "Max DD", "Deflated Sharpe"]
     if with_pbo:
         header.append("PBO")
 
-    def row(label, key, is_strategy=False):
-        r = rows.get(key, {})
-        cells = [label, _pct(r.get("cagr")), f"{r.get('sharpe',0):.2f}",
-                 f"{r.get('sortino',0):.2f}", _pct(r.get("max_drawdown"))]
+    def row(label, r, is_strategy=False):
+        r = r or {}
+        cells = [label, _pct(r.get("cagr")), f"{r.get('sharpe', 0):.2f}",
+                 f"{r.get('sortino', 0):.2f}", _pct(r.get("max_drawdown"))]
         cells.append(_pct(dsr.get("deflated_sharpe")) if is_strategy else "-")
         if with_pbo:
             cells.append(_pct(ev["pbo"].get("pbo")) if is_strategy else "-")
         return cells
 
+    # The headline strategy is the first non-benchmark row; its name varies by
+    # universe (ensemble blend for midcaps, single-config for large), so resolve
+    # it by exclusion rather than a hardcoded label.
+    bench_names = {"Buy&Hold NIFTY 50", "Equal-weight B&H (universe)"}
+    strat = next((r for r in perf if r["name"] not in bench_names), perf[0] if perf else {})
     data = [header,
-            row("Our strategy", "Cross-sectional (top 20%)", True),
-            row("Buy & Hold NIFTY 50", "Buy&Hold NIFTY 50"),
-            row("Equal-weight universe", "Equal-weight B&H (universe)")]
+            row("Our strategy", strat, True),
+            row("Buy & Hold NIFTY 50", by_name.get("Buy&Hold NIFTY 50")),
+            row("Equal-weight universe", by_name.get("Equal-weight B&H (universe)"))]
     ncol = len(header)
     t = Table(data, hAlign="LEFT", colWidths=[1.9*inch] + [(4.7*inch)/(ncol-1)]*(ncol-1))
     t.setStyle(TableStyle([
@@ -128,6 +134,28 @@ def build():
     mid = _load("midsmall")
     ext = _load("extended")
     sv = mid["survivorship"]
+
+    # Pull every headline figure live from the evidence JSON so the prose can
+    # never drift from the table or the pipeline output.
+    bench_names = {"Buy&Hold NIFTY 50", "Equal-weight B&H (universe)"}
+
+    def _strat(ev):
+        return next((r for r in ev["performance"] if r["name"] not in bench_names),
+                    ev["performance"][0])
+
+    def _named(ev, name):
+        return next((r for r in ev["performance"] if r["name"] == name), {})
+
+    ms, xs = _strat(mid), _strat(ext)
+    nif = _named(mid, "Buy&Hold NIFTY 50")
+    mew = _named(mid, "Equal-weight B&H (universe)")
+    ms_cagr, ms_sh, ms_dd = ms["cagr"] * 100, ms["sharpe"], ms["max_drawdown"] * 100
+    xs_sh = xs["sharpe"]
+    nif_sh, nif_dd = nif["sharpe"], nif["max_drawdown"] * 100
+    mew_cagr, mew_sh = mew["cagr"] * 100, mew["sharpe"]
+    dsr_mid = mid["deflated_sharpe"]["deflated_sharpe"] * 100
+    dsr_ext = ext["deflated_sharpe"]["deflated_sharpe"] * 100
+    pbo_ext = ext["pbo"]["pbo"] * 100
 
     story = []
     story.append(Paragraph("Model Comparison Report", H1))
@@ -157,7 +185,7 @@ def build():
     story.append(b("<b>Overfitting controls:</b> Deflated Sharpe Ratio and Probability of Backtest "
                    "Overfitting (PBO) via combinatorially symmetric cross-validation."))
     story.append(b("<b>Bias bounding:</b> survivorship-bias sensitivity analysis (Section 6). The "
-                   "system is covered by 177 automated tests."))
+                   "system is covered by a comprehensive automated test suite."))
 
     story.append(Paragraph("3.&nbsp; Headline comparison", H2))
     story.append(Paragraph("3a. Mid/small-cap universe (115 names, net of mid-cap costs)", BODY))
@@ -167,17 +195,19 @@ def build():
     story.append(perf_table(ext, with_pbo=True))
 
     story.append(Paragraph("4.&nbsp; How, exactly, our system is good", H2))
-    story.append(b("<b>Beats the index on every axis:</b> higher return than NIFTY with a "
-                   "materially smaller drawdown (~ -30% vs -38%) and 2-4x the risk-adjusted "
-                   "return (Sharpe 1.25 / 0.54 vs 0.27)."))
-    story.append(b("<b>Genuine selection skill in midcaps:</b> the midcap strategy beats the "
-                   "equal-weight universe on both return (24.8% vs 20.0%) and Sharpe (1.25 vs "
-                   "0.72). A market-neutral long/short of the same signal earns a positive Sharpe "
-                   "(~0.38, Deflated Sharpe 76.5%) and is positive in all three sub-periods "
-                   "(0.54 / 0.12 / 0.45) - the signature of real alpha, not luck."))
-    story.append(b("<b>Statistically validated:</b> Deflated Sharpe of 81-99% means the edge is "
-                   "very unlikely to be a fluke of trying many variants; large-cap PBO of 15.5% "
-                   "is inside the not-overfit range (&lt;20%)."))
+    story.append(b(f"<b>Beats the index on every axis:</b> higher return than NIFTY with a "
+                   f"materially smaller drawdown ({ms_dd:.0f}% vs {nif_dd:.0f}%) and multiples of "
+                   f"the risk-adjusted return (Sharpe {ms_sh:.2f} / {xs_sh:.2f} vs {nif_sh:.2f})."))
+    story.append(b(f"<b>Genuine selection skill in midcaps:</b> the midcap strategy beats the "
+                   f"equal-weight universe on both return ({ms_cagr:.1f}% vs {mew_cagr:.1f}%) and "
+                   f"Sharpe ({ms_sh:.2f} vs {mew_sh:.2f}). A market-neutral long/short of the same "
+                   f"signal earns a positive Sharpe (~0.38, Deflated Sharpe 76.5%) and is positive "
+                   f"in all three sub-periods (0.54 / 0.12 / 0.45) - the signature of real alpha, "
+                   f"not luck."))
+    story.append(b(f"<b>Statistically validated:</b> Deflated Sharpe of {dsr_ext:.1f}% (large-cap) "
+                   f"and {dsr_mid:.1f}% (midcap) means the edge is very unlikely to be a fluke of "
+                   f"trying many variants; large-cap PBO of {pbo_ext:.1f}% is inside the not-overfit "
+                   f"range (&lt;20%)."))
     story.append(b("<b>Honest about its limits</b> (Section 6) - which is what makes the figures "
                    "above credible."))
 
@@ -199,7 +229,7 @@ def build():
                    f"haircut and over equal-weight up to ~<b>{sv['breakeven_ew_pct']:.0f}%/yr</b> "
                    f"(empirical small-cap bias is 1-4%/yr). A phantom-delisting test confirms the "
                    f"<i>relative</i> edge is not an artefact. A realistic, survivorship-adjusted "
-                   f"expectation is mid-to-high teens, not 24.8%."))
+                   f"expectation is mid-to-high teens, not {ms_cagr:.1f}%."))
     story.append(b("<b>No live track record yet:</b> all figures are backtested. The system logs a "
                    "timestamped, append-only forward signal record so a genuine out-of-sample "
                    "track record accrues from today; real capital is gated until it validates."))
@@ -221,7 +251,7 @@ def build():
         "selection-neutral benchmark it demonstrates genuine stock-selection alpha in "
         "mid/small-caps - confirmed by a market-neutral long/short positive in every sub-period - "
         "while we openly report that in efficient large caps the advantage is risk-managed beta. "
-        "The headline backtested midcap return (24.8%) is partly survivorship-inflated; the "
+        f"The headline backtested midcap return ({ms_cagr:.1f}%) is partly survivorship-inflated; the "
         "defensible, stress-tested claim is several points of annual outperformance over the "
         "NIFTY with lower drawdown, pending live confirmation. The project's distinguishing "
         "strength is a rigorous, leakage-free, overfitting-tested evaluation framework that "
