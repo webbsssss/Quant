@@ -929,6 +929,94 @@ def run_live_update(no_refresh=False, capture_sentiment=False, universe_label="e
     return latest_weights
 
 
+def run_capacity_analysis(start_date, end_date, universe="midsmall"):
+    """Capacity / liquidity analysis: sweep AUM through the impact-cost model and
+    report the book size at which net Sharpe decays. Writes CAPACITY_<label>.md.
+    """
+    logger.info("=" * 60)
+    logger.info(f"STEP: CAPACITY / LIQUIDITY ANALYSIS ({universe})")
+    logger.info("=" * 60)
+    from src import config as cfg_mod
+    from src.capacity import DEFAULT_AUM_LEVELS, capacity_estimate, capacity_sweep
+
+    syms, cost_model, cfg, cost_tier = _strategy_profile(universe)
+    rf_annual = float(getattr(cfg_mod, "RISK_FREE_RATE", 0.065))
+    base = os.path.dirname(os.path.abspath(__file__))
+
+    engineer = FeatureEngineer()
+    price_dict = {}
+    for s in syms:
+        df = engineer.load_stock_data(s)
+        if df is not None and not df.empty:
+            price_dict[s] = df
+    if len(price_dict) < 20:
+        logger.error("Need >= 20 symbols for capacity analysis. Run --collect-data first.")
+        return None
+
+    market_close = None
+    if cfg.use_residual_momentum:
+        mpath = os.path.join(base, "data", "macro", "nifty50_index.csv")
+        if os.path.exists(mpath):
+            try:
+                market_close = pd.read_csv(mpath, index_col=0, parse_dates=True)["Close"].dropna()
+            except Exception:
+                market_close = None
+    sec_map = None
+    if cfg.sector_neutral:
+        import json
+        sec_map = dict(SECTOR_MAP)
+        mid_path = os.path.join(base, "data", "universe", "sector_map_midsmall.json")
+        if os.path.exists(mid_path):
+            try:
+                sec_map.update(json.load(open(mid_path)))
+            except Exception:
+                pass
+
+    sweep = capacity_sweep(price_dict, start_date, end_date, cfg=cfg,
+                           aum_levels=DEFAULT_AUM_LEVELS, rf_annual=rf_annual,
+                           market_close=market_close, sector_map=sec_map, cost_model=cost_model)
+    est = capacity_estimate(sweep, sharpe_retention=0.8)
+
+    logger.info("AUM sweep (net of market-impact + regulatory costs):")
+    for _, row in sweep.iterrows():
+        logger.info(f"  AUM Rs {row['aum']:>15,.0f}: CAGR {row['cagr'] * 100:6.1f}%  "
+                    f"Sharpe {row['sharpe']:5.2f}  cost_drag {row['cost_drag_pct_of_aum'] * 100:5.2f}%  "
+                    f"turnover {row['avg_turnover']:.2f}")
+    if est:
+        logger.info(f"Capacity (>= {est['sharpe_retention']:.0%} of base Sharpe "
+                    f"{est['base_sharpe']:.2f}): ~ Rs {est['capacity_aum']:,.0f}")
+
+    results_dir = os.path.join(base, "data", "results")
+    os.makedirs(results_dir, exist_ok=True)
+    label = "midsmall" if universe == "midsmall" else "extended"
+    lines = [
+        f"# Capacity / Liquidity Analysis - {label}", "",
+        f"Strategy run at increasing AUM through the square-root market-impact + "
+        f"Indian regulatory cost model ({cost_tier}-cap tier). Net of all costs; "
+        f"window {start_date} -> {end_date}.", "",
+        "| AUM (INR) | CAGR | Sharpe | MaxDD | Turnover | Cost drag (% of AUM) |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for _, row in sweep.iterrows():
+        lines.append(f"| {row['aum']:,.0f} | {row['cagr'] * 100:.1f}% | {row['sharpe']:.2f} | "
+                     f"{row['max_drawdown'] * 100:.1f}% | {row['avg_turnover']:.2f} | "
+                     f"{row['cost_drag_pct_of_aum'] * 100:.2f}% |")
+    if est:
+        lines += [
+            "",
+            f"**Capacity estimate:** at the {est['sharpe_retention']:.0%} Sharpe-retention "
+            f"threshold (base Sharpe {est['base_sharpe']:.2f}), the book holds its edge up to "
+            f"**~ Rs {est['capacity_aum']:,.0f}** AUM.", "",
+            "_Capacity is set by liquidity: impact cost grows with order size relative to each "
+            "name's median traded value (ADV), so net Sharpe decays as AUM rises._",
+        ]
+    path = os.path.join(results_dir, f"CAPACITY_{label}.md")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    logger.info(f"Capacity report written: {path}")
+    return sweep
+
+
 def run_survivorship_analysis(start_date, end_date):
     """Bound how much of the midcap edge is survivorship bias: a return-haircut
     sweep plus a phantom-delisting injection. Writes SURVIVORSHIP.md.
@@ -1933,6 +2021,8 @@ def main():
     parser.add_argument("--live-no-refresh", action="store_true", help="Live update without network price refresh (use cached data)")
     parser.add_argument("--live-capture-sentiment", action="store_true", help="Also capture news sentiment during the live update")
     parser.add_argument("--survivorship", action="store_true", help="Survivorship-bias sensitivity analysis on the midcap strategy (haircut sweep + phantom delistings)")
+    parser.add_argument("--capacity", action="store_true", help="Capacity/liquidity analysis: sweep AUM through the impact-cost model and report where net Sharpe decays")
+    parser.add_argument("--capacity-universe", type=str, default="midsmall", choices=["extended", "midsmall"], help="Universe for the capacity analysis")
     # --- Live trading workflow (paper by default; real broker gated) ---
     parser.add_argument("--live-trade", action="store_true", help="Run one execution cycle: strategy targets -> risk-checked orders (DRY-RUN unless --execute)")
     parser.add_argument("--broker", type=str, default="paper", choices=["paper", "zerodha", "dhan"], help="Execution broker (paper simulates; zerodha/dhan are real and gated)")
@@ -1980,7 +2070,7 @@ def main():
 
     if not (args.collect_data or args.process_features or args.train_models
             or args.backtest or args.walk_forward or args.benchmark or args.cross_sectional
-            or args.evidence_pack or args.live_update or args.survivorship
+            or args.evidence_pack or args.live_update or args.survivorship or args.capacity
             or args.live_trade or args.deposit or args.withdraw or args.profit_report
             or args.update_sentiment or args.paper_trade
             or args.import_fii_dii_csv or args.run_all or args.dashboard or args.cockpit):
@@ -2106,6 +2196,10 @@ def main():
     # STEP 5g: Survivorship-bias sensitivity (midcap)
     if args.survivorship:
         run_survivorship_analysis(start_date=args.start_date, end_date=args.end_date)
+
+    if args.capacity:
+        run_capacity_analysis(start_date=args.start_date, end_date=args.end_date,
+                              universe=args.capacity_universe)
 
     # STEP 5h: Treasury (deposit / withdraw / profit report)
     if args.deposit or args.withdraw or args.profit_report:
