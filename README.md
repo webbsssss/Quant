@@ -29,6 +29,10 @@ python main.py --evidence-pack --evidence-universe midsmall --start-date 2019-01
 # 5. Bound the survivorship bias on the midcap result
 python main.py --survivorship --start-date 2019-01-01 --end-date 2026-06-01
 
+# 5b. Validation/research diagnostics (in-house, leakage-free)
+python main.py --capacity  --capacity-universe  midsmall --start-date 2019-01-01 --end-date 2026-06-01
+python main.py --factor-ic --factor-ic-universe midsmall --start-date 2019-01-01 --end-date 2026-06-01
+
 # 6. Paper trading workflow (dry-run by default; real broker is gated)
 python main.py --deposit 500000 --live-trade --trade-universe midsmall
 python main.py --live-trade --trade-universe midsmall --execute
@@ -90,6 +94,11 @@ quant_trading_system/
 │   ├── position_sizing.py      # Kelly / vol-target / ATR sizers
 │   ├── risk_overlay.py         # Kill-switch, circuit breakers, drawdown mgmt
 │   ├── survivorship.py         # Survivorship-bias bounding
+│   ├── robustness.py           # Bootstrap CIs + White's Reality Check
+│   ├── capacity.py             # AUM/liquidity capacity sweep (--capacity)
+│   ├── factor_ic.py            # Factor IC / IR / quantile-spread / decay (--factor-ic)
+│   ├── pit_universe.py         # Point-in-time index membership (survivorship)
+│   ├── meta_labeling.py        # Walk-forward meta-labeling sizing overlay
 │   ├── tearsheet.py            # Charts and stability tables
 │   ├── trade_logger.py         # Trade audit logging
 │   ├── treasury.py             # Capital ledger and profit accounting

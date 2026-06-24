@@ -208,6 +208,40 @@ python main.py --live-update --live-universe midsmall --live-capture-sentiment -
 
 ---
 
+## 5d. Validation & research toolkit (Tier 1-3)
+
+In-house diagnostics (numpy/scipy/sklearn only - no new heavy dependencies),
+each leakage-free and tested. Several return honest negative or uncertain
+results, which is the point:
+
+- **Statistical robustness** (`src/robustness.py`): stationary-bootstrap 95% CIs
+  for Sharpe/CAGR + White's Reality Check over the searched config grid, printed
+  in every benchmark/evidence report. Midsmall ensemble: Sharpe 1.21 with a wide
+  CI [0.23, 2.42] and a Reality-Check p ~ 0.35 vs equal-weight - the edge over
+  equal-weight is not significant once the config search is accounted for
+  (consistent with section 2).
+- **Capacity** (`src/capacity.py`, `--capacity`): AUM sweep through the
+  square-root impact model. The midcap book keeps >= 80% of its base Sharpe
+  (1.25 -> 1.08) up to about Rs 1B; full table in `CAPACITY_<universe>.md`.
+- **Factor IC** (`src/factor_ic.py`, `--factor-ic`): leakage-free Spearman IC vs
+  forward returns. Residual momentum is genuine (IC +0.044, t 2.15, +1.1%/mo
+  top-minus-bottom); low-vol has ~zero forward-return IC (+0.002, t 0.11) -
+  confirming its role is risk reduction, not return ranking.
+- **HRP weighting** (`CrossSectionalConfig.weighting='hrp'`): Hierarchical Risk
+  Parity on the longs' trailing covariance (causal). A/B verdict: Sharpe 1.06 <
+  equal-weight 1.25 - like inverse-vol/score, construction tweaks do not beat
+  equal-weight here.
+- **Point-in-time universe** (`src/pit_universe.py`): resolves index members
+  as-of each rebalance (leakage-free) so the book can be restricted to true
+  historical constituents, reducing survivorship. Mechanism built and tested;
+  the correction is only as good as the membership data, and free sources lack
+  delisting-inclusive history (see section 5).
+- **Meta-labeling** (`src/meta_labeling.py`): an optional walk-forward, embargoed
+  secondary classifier that sizes/filters the primary longs by P(profitable). A
+  sizing overlay - it never changes which names the factor selects.
+
+---
+
 ## 6. Reproduce everything (one command each)
 
 ```bash
