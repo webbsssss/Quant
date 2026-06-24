@@ -182,6 +182,32 @@ choice. Reproduce: `python tools/ab_experiment.py --universe midsmall` or
 
 ---
 
+## 5c. Validated LLM news overlay (optional, forward-only)
+
+Borrowing the worth-keeping ideas from LLM-agent traders (without their
+un-backtestable discretionary core), the news/sentiment overlay can optionally
+use an LLM - but only behind a deterministic cross-check:
+
+- **Multi-provider routing** (`src/ai_provider.py`): Google AI (Gemini) ->
+  OpenRouter -> LM Studio over REST (no new dependencies), each key-gated, with
+  retry and fallback. With no key set it reports unavailable and the pipeline
+  uses the lexicon.
+- **Claim validation** (`src/claim_validator.py`): the LLM's sentiment number is
+  cross-checked against the deterministic lexicon score on the same headlines.
+  If the LLM contradicts the lexicon's sign, trust drops and the score is pulled
+  back toward the deterministic value - the model is never blindly trusted.
+- **Forward-only by construction**: the score is written into the existing
+  append-only point-in-time sentiment store, so it can only feed the *live*
+  cross-sectional tilt (`--cs-use-sentiment`), never the historical backtest. A
+  historical sentiment backtest still needs a paid news archive.
+
+Enable on live capture (default stays `lexicon`, deterministic and offline):
+```bash
+python main.py --live-update --live-universe midsmall --live-capture-sentiment --sentiment-backend llm
+```
+
+---
+
 ## 6. Reproduce everything (one command each)
 
 ```bash
@@ -231,7 +257,8 @@ and `data/live/<universe>/` (signals_log.csv, LIVE_TRACK_RECORD.md, ledger.json)
 ---
 
 ## 8. Future work
-Point-in-time / delisting-inclusive data (removes survivorship); LLM-based
-extraction of features from filings/transcripts (the sentiment pipeline is the
-scaffold); meta-labeling to size signals; and accruing the live forward record.
+Point-in-time / delisting-inclusive data (removes survivorship); extending the
+**validated, forward-only LLM overlay** (section 5c - now built for news
+sentiment) to filings/transcripts feature extraction; meta-labeling to size
+signals; and accruing the live forward record.
 ```

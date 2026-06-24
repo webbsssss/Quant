@@ -49,3 +49,11 @@ pytest==9.0.3
 #
 # --- Optional: FinBERT sentiment backend (--sentiment-backend finbert) -------
 #   pip install transformers torch
+#
+# --- Optional: LLM news/sentiment overlay (--sentiment-backend llm) ----------
+# No extra package needed - providers are called over REST via `requests`
+# (already pinned above). Configure ONE of these env vars (e.g. in a .env file):
+#   GOOGLE_STUDIO_API_KEY   (Google AI Studio / Gemini, free tier)
+#   OPENROUTER_API_KEY      (OpenRouter)
+#   LMSTUDIO_BASE_URL       (local LM Studio / OpenAI-compatible server)
+# With none set, the backend degrades to the deterministic lexicon.

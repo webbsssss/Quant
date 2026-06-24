@@ -84,7 +84,9 @@ quant_trading_system/
 │   ├── live_tracker.py         # Forward out-of-sample signal log
 │   ├── ml_models.py            # Model training and prediction
 │   ├── momentum_signals.py     # Rule-based momentum signals
-│   ├── news_sentiment.py       # News fetch + sentiment scoring
+│   ├── news_sentiment.py       # News fetch + sentiment scoring (lexicon/finbert/llm)
+│   ├── ai_provider.py          # Multi-provider LLM routing with fallback (REST)
+│   ├── claim_validator.py      # Cross-checks LLM claims vs computed values
 │   ├── position_sizing.py      # Kelly / vol-target / ATR sizers
 │   ├── risk_overlay.py         # Kill-switch, circuit breakers, drawdown mgmt
 │   ├── survivorship.py         # Survivorship-bias bounding
