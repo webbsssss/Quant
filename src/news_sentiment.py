@@ -14,6 +14,10 @@ Scoring backends:
     negation handling. No model download, fully deterministic, offline.
   * "finbert" (optional): ProsusAI/finbert via transformers, if installed and
     downloadable. Falls back to the lexicon if unavailable.
+  * "llm" (optional): a provider LLM (Gemini / OpenRouter / LM Studio over REST)
+    reads the headlines and returns a score that is cross-checked against the
+    lexicon (src/claim_validator.py) - no blind trust in the model's number.
+    Falls back to the lexicon if no provider key is configured.
 
 Honest scope: this enables a LIVE cross-sectional sentiment tilt and starts
 building a PIT record from the day it is first run. A historical backtest of
@@ -23,6 +27,7 @@ news archive - see the validation plan in the project notes.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -121,10 +126,17 @@ _FINBERT_SINGLETON: Optional[_FinBERTScorer] = None
 
 
 def score_headlines(headlines: Sequence[str], backend: str = "lexicon") -> float:
-    """Average polarity across headlines in [-1, 1]; 0.0 if none."""
+    """Average polarity across headlines in [-1, 1]; 0.0 if none.
+
+    Backends: "lexicon" (default, deterministic), "finbert" (optional model),
+    "llm" (optional provider, cross-checked against the lexicon - see
+    `llm_sentiment`). Unavailable backends degrade to the lexicon.
+    """
     headlines = [h for h in (headlines or []) if h]
     if not headlines:
         return 0.0
+    if backend == "llm":
+        return llm_sentiment(headlines)[0]
     if backend == "finbert":
         global _FINBERT_SINGLETON
         if _FINBERT_SINGLETON is None:
@@ -133,6 +145,102 @@ def score_headlines(headlines: Sequence[str], backend: str = "lexicon") -> float
     else:
         scores = [lexicon_score(h) for h in headlines]
     return float(sum(scores) / len(scores))
+
+
+# ------------------------------------------------------------------ #
+# LLM scorer (optional, validated against the lexicon)
+# ------------------------------------------------------------------ #
+
+_SENTIMENT_SYSTEM = (
+    "You are a financial news sentiment analyst. Given recent headlines about a "
+    "single listed company, judge the NET sentiment for that company's share "
+    "price over the next few weeks. Respond with ONLY a JSON object of the form "
+    '{"score": <number between -1 and 1>, "label": "bullish|bearish|neutral"}. '
+    "Negative is bearish, positive is bullish. Output no other text."
+)
+
+_ORCHESTRATOR = None
+
+
+def _get_orchestrator():
+    """Lazy default provider chain from env; None if the module is unavailable."""
+    global _ORCHESTRATOR
+    if _ORCHESTRATOR is None:
+        try:
+            from .ai_provider import ProviderOrchestrator
+            _ORCHESTRATOR = ProviderOrchestrator.from_env()
+        except Exception:  # pragma: no cover - import guard
+            _ORCHESTRATOR = None
+    return _ORCHESTRATOR
+
+
+def _build_sentiment_prompt(headlines: Sequence[str]) -> str:
+    joined = "\n".join(f"- {h}" for h in list(headlines)[:20])
+    return f"Headlines:\n{joined}\n\nReturn the JSON sentiment object."
+
+
+def _parse_llm_score(text: str) -> Optional[float]:
+    """Extract a sentiment score in [-1, 1] from an LLM response, or None."""
+    if not text:
+        return None
+    m = re.search(r"\{.*\}", text, re.S)
+    if m:
+        try:
+            obj = json.loads(m.group(0))
+            if isinstance(obj, dict) and "score" in obj:
+                return max(-1.0, min(1.0, float(obj["score"])))
+        except (ValueError, TypeError):
+            pass
+    m = re.search(r"-?\d+(?:\.\d+)?", text)
+    if m:
+        try:
+            return max(-1.0, min(1.0, float(m.group(0))))
+        except ValueError:
+            return None
+    return None
+
+
+def relevance_filter(headlines: Sequence[str], symbol: str,
+                     company: Optional[str] = None) -> List[str]:
+    """Keep headlines that plausibly mention the entity (light RAG relevance).
+
+    Falls back to the full list if nothing matches, so the filter never silently
+    zeroes out a symbol's signal.
+    """
+    terms = {symbol.lower()}
+    if company:
+        terms.update(t for t in re.findall(r"[a-z]+", company.lower()) if len(t) > 3)
+    kept = [h for h in headlines if h and any(t in h.lower() for t in terms)]
+    return kept or [h for h in headlines if h]
+
+
+def llm_sentiment(headlines: Sequence[str], orchestrator=None) -> tuple[float, dict]:
+    """Validated LLM sentiment for a basket of headlines -> (score, meta).
+
+    The LLM's score is cross-checked against the deterministic lexicon score via
+    `claim_validator.validate_sentiment`. If no provider is configured or the
+    response cannot be parsed, this degrades to the lexicon score, so it is safe
+    and deterministic offline.
+    """
+    headlines = [h for h in (headlines or []) if h]
+    lex = (float(sum(lexicon_score(h) for h in headlines) / len(headlines))
+           if headlines else 0.0)
+    orch = orchestrator if orchestrator is not None else _get_orchestrator()
+    if orch is None or not orch.available():
+        return lex, {"validated": False, "reason": "no LLM provider", "lexicon": lex}
+    resp = orch.complete(_build_sentiment_prompt(headlines), system=_SENTIMENT_SYSTEM,
+                         max_tokens=120)
+    if not getattr(resp, "ok", False):
+        return lex, {"validated": False, "reason": getattr(resp, "error", "error"),
+                     "lexicon": lex}
+    raw = _parse_llm_score(resp.text)
+    if raw is None:
+        return lex, {"validated": False, "reason": "unparseable response", "lexicon": lex}
+    from .claim_validator import validate_sentiment
+    validated, report = validate_sentiment(raw, lex)
+    return validated, {"validated": True, "provider": resp.provider, "llm_raw": raw,
+                       "lexicon": lex, "trust": report.trust_score,
+                       "contradicted": report.n_contradicted > 0}
 
 
 # ------------------------------------------------------------------ #
@@ -203,6 +311,7 @@ def update_sentiment_store(symbols: Sequence[str], data_dir: str,
     out: Dict[str, dict] = {}
     for sym in symbols:
         heads = fetch_headlines(sym, company=company_map.get(sym))
+        heads = relevance_filter(heads, sym, company=company_map.get(sym))
         score = score_headlines(heads, backend=backend)
         append_sentiment(data_dir, sym, score, len(heads), capture_date)
         out[sym] = {"score": score, "n_headlines": len(heads)}

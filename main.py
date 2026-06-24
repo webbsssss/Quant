@@ -805,7 +805,8 @@ def run_evidence_pack(start_date, end_date, universe="extended", cs_ensemble=Fal
     return report
 
 
-def run_live_update(no_refresh=False, capture_sentiment=False, universe_label="extended"):
+def run_live_update(no_refresh=False, capture_sentiment=False, universe_label="extended",
+                    sentiment_backend="lexicon"):
     """Advance the forward out-of-sample track record by one step.
 
     Refreshes prices, generates today's point-in-time target weights, appends
@@ -840,7 +841,7 @@ def run_live_update(no_refresh=False, capture_sentiment=False, universe_label="e
         return None
 
     if capture_sentiment:
-        run_update_sentiment(universe, backend="lexicon")
+        run_update_sentiment(universe, backend=sentiment_backend)
 
     close = build_close_panel(price_dict)
     asof = pd.Timestamp(close.index.max())
@@ -1941,7 +1942,7 @@ def main():
     parser.add_argument("--cs-ensemble", action="store_true", help="Cross-sectional: use the top-quantile factor-config ensemble (blends quantiles; robust to the quantile choice - recommended for midcaps where the quantile PBO is high)")
     parser.add_argument("--cs-cost-tier", type=str, default="large", choices=["large", "mid", "small"], help="Cross-sectional liquidity/cost tier for impact model")
     parser.add_argument("--update-sentiment", action="store_true", help="Fetch + score + append today's news sentiment (point-in-time store)")
-    parser.add_argument("--sentiment-backend", type=str, default="lexicon", choices=["lexicon", "finbert"], help="Sentiment scoring backend")
+    parser.add_argument("--sentiment-backend", type=str, default="lexicon", choices=["lexicon", "finbert", "llm"], help="Sentiment scoring backend (llm = validated LLM overlay, falls back to lexicon if no provider key)")
     parser.add_argument("--rebalance-freq", type=str, default="QS", help="Walk-forward rebalance frequency (pandas alias, e.g. 'QS', 'MS', '6MS')")
     parser.add_argument("--train-window-days", type=int, default=None, help="Walk-forward training window length in days (None = expanding)")
     parser.add_argument("--horizon", type=int, default=20, help="Forward-return prediction horizon in trading days")
@@ -2088,7 +2089,8 @@ def main():
     if args.live_update:
         run_live_update(no_refresh=args.live_no_refresh,
                         capture_sentiment=args.live_capture_sentiment,
-                        universe_label=args.live_universe)
+                        universe_label=args.live_universe,
+                        sentiment_backend=args.sentiment_backend)
 
     # STEP 5g: Survivorship-bias sensitivity (midcap)
     if args.survivorship:
