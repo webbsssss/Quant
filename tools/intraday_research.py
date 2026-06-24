@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.intraday_backtest import backtest_intraday  # noqa: E402
 from src.intraday_data import fetch_intraday  # noqa: E402
+from src.intraday_signals import intraday_momentum, opening_range_breakout  # noqa: E402
 
 LIQUID = ["RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK",
           "SBIN", "ITC", "LT", "AXISBANK", "BHARTIARTL"]
@@ -35,6 +36,10 @@ def main():
     ap.add_argument("--range-minutes", type=int, default=15)
     ap.add_argument("--lookback-days", type=int, default=None)
     ap.add_argument("--spread-bps", type=float, default=10.0)
+    ap.add_argument("--signal", default="orb", choices=["orb", "momentum"])
+    ap.add_argument("--rvol-min", type=float, default=0.0,
+                    help="trade only names whose opening relative volume >= this "
+                         "(stocks-in-play filter; 0 = off)")
     ap.add_argument("--allow-short", action="store_true")
     ap.add_argument("--no-refresh", action="store_true", help="use cached bars only (no network)")
     args = ap.parse_args()
@@ -49,8 +54,11 @@ def main():
               "or try a longer-history interval like 60m.")
         return
 
-    res = backtest_intraday(bars, range_minutes=args.range_minutes,
-                            long_only=not args.allow_short, spread_bps=args.spread_bps)
+    signal_fn = opening_range_breakout if args.signal == "orb" else intraday_momentum
+    res = backtest_intraday(bars, signal_fn=signal_fn, range_minutes=args.range_minutes,
+                            long_only=not args.allow_short, spread_bps=args.spread_bps,
+                            rvol_min=args.rvol_min)
+    print(f"signal={args.signal}   rvol_min={args.rvol_min}")
     print(f"Symbols with data: {res.get('n_symbols')}   trades: {res.get('n_trades')}")
     if res.get("n_trades", 0) == 0:
         print("No breakout trades in the window.")

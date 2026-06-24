@@ -20,7 +20,11 @@ from src.intraday_data import (
     load_intraday,
     normalize_bars,
 )
-from src.intraday_signals import opening_range_breakout
+from src.intraday_signals import (
+    intraday_momentum,
+    opening_range_breakout,
+    opening_range_volume,
+)
 
 
 def _day_bars(date, closes, or_high=101.0):
@@ -118,3 +122,34 @@ def test_load_intraday_roundtrip(tmp_path):
     out = load_intraday("AAA", "15m", cache_dir=str(tmp_path))
     assert out is not None and len(out) == 3
     assert load_intraday("ZZZ", "15m", cache_dir=str(tmp_path)) is None
+
+
+
+def test_intraday_momentum_follows_first_window():
+    idx = pd.date_range("2026-06-22 09:15", periods=12, freq="15min", tz="Asia/Kolkata")
+    closes = [100, 100.4, 100.7, 101.0, 101.0, 100.9, 101.1, 101.0, 101.2, 101.0, 101.1, 101.0]
+    df = pd.DataFrame({"Open": closes, "High": [c + 0.3 for c in closes],
+                       "Low": [c - 0.3 for c in closes], "Close": closes,
+                       "Volume": [1e5] * 12}, index=idx)
+    s = intraday_momentum(df, range_minutes=60, long_only=True)
+    assert (s.iloc[:4] == 0).all()      # first window -> flat
+    assert s.iloc[-2] == 1.0            # last window holds the (up) first-window direction
+    assert s.iloc[-1] == 0.0            # square-off
+
+
+def test_opening_range_volume_sums_first_window():
+    bars = _day_bars("2026-06-22", [100, 100.5, 101, 102, 103])
+    orv = opening_range_volume(bars, range_minutes=15)
+    assert len(orv) == 1
+    assert orv.iloc[0] == 100000.0      # one 15m opening-range bar of 100k volume
+
+
+def test_rvol_filter_reduces_trades():
+    # 12 identical breakout days -> uniform opening volume -> RVOL ~ 1.0, so a
+    # 1.5 threshold filters everything; the baseline trades every day.
+    frames = [_day_bars(d.strftime("%Y-%m-%d"), [100, 100.5, 100.8, 102, 103, 104, 105, 106])
+              for d in pd.bdate_range("2026-06-01", periods=12)]
+    bars = pd.concat(frames)
+    base = backtest_intraday({"AAA": bars}, rvol_min=0.0)
+    filt = backtest_intraday({"AAA": bars}, rvol_min=1.5, rvol_lookback=5)
+    assert base["n_trades"] > filt["n_trades"]

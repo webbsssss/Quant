@@ -169,6 +169,16 @@ starting point: any intraday edge must clear a high cost hurdle, and nothing her
 is close. Nothing on this track is wired to live trading, and nothing will be
 until it survives a longer, paid-data, walk-forward study with DSR/PBO controls.
 
+Two evidence-backed refinements were tested next (research, not live): a
+relative-volume "stocks in play" filter (Zarattini, Barbon and Aziz, 2024) and
+an intraday time-series momentum signal (Gao et al., 2018). The RVOL filter
+behaved as the literature predicts - it lifted the per-trade GROSS edge
+(+8 -> +12.8 bps), raised the net win rate (42% -> 51%) and cut trades sixfold -
+but on free 15m data over ~57 days it still did not clear the ~22 bps round-trip
+cost (net Sharpe -3.78). Intraday momentum showed no per-stock edge here. The
+honest conclusion stands: the cost hurdle is the binding constraint, and no
+intraday edge has been demonstrated net of costs.
+
 ---
 
 ## 5b. Portfolio construction & robustness (Track B)

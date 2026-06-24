@@ -64,3 +64,74 @@ def opening_range_breakout(bars: pd.DataFrame, range_minutes: int = 15,
         sig.iloc[-1] = 0.0                # intraday square-off on the last bar
         out.loc[db.index] = sig.values
     return out
+
+
+
+def opening_range_volume(bars: pd.DataFrame, range_minutes: int = 15) -> pd.Series:
+    """Total traded volume in each day's opening range, indexed by trading date.
+
+    Used to build a relative-volume ("stocks in play") filter: comparing today's
+    opening-range volume to a name's own trailing norm flags the days when it is
+    unusually active - the regime where opening-range breakouts have the most
+    documented edge (Zarattini, Barbon and Aziz, 2024).
+    """
+    if bars is None or bars.empty:
+        return pd.Series(dtype=float)
+    ist = bars.index.tz_convert(IST)
+    day = pd.Series(ist.date, index=bars.index)
+    vols = {}
+    for d, idxs in day.groupby(day).groups.items():
+        db = bars.loc[idxs]
+        di = db.index.tz_convert(IST)
+        in_or = np.asarray(di < di[0] + pd.Timedelta(minutes=range_minutes))
+        if in_or.any():
+            vols[d] = float(db["Volume"].to_numpy()[in_or].sum())
+    return pd.Series(vols).sort_index()
+
+
+def intraday_momentum(bars: pd.DataFrame, range_minutes: int = 60,
+                      long_only: bool = True) -> pd.Series:
+    """Intraday time-series momentum (Gao, Han, Li and Zhou, 2018).
+
+    Holds the sign of the day's FIRST ``range_minutes`` return during the LAST
+    ``range_minutes`` of the session, and is flat otherwise. The first-window
+    return is fully known before the last window begins (the windows must not
+    overlap), and the backtester fills at the next bar's open, so the signal is
+    leakage-free. The last bar is forced flat (intraday square-off).
+    """
+    if bars is None or bars.empty:
+        return pd.Series(dtype=float, index=getattr(bars, "index", None))
+    if not isinstance(bars.index, pd.DatetimeIndex) or bars.index.tz is None:
+        raise ValueError("bars must have a timezone-aware DatetimeIndex")
+
+    ist = bars.index.tz_convert(IST)
+    day = pd.Series(ist.date, index=bars.index)
+    out = pd.Series(0.0, index=bars.index)
+
+    for _, idxs in day.groupby(day).groups.items():
+        db = bars.loc[idxs]
+        if len(db) < 4:
+            continue
+        di = db.index.tz_convert(IST)
+        first_end = di[0] + pd.Timedelta(minutes=range_minutes)
+        last_start = di[-1] - pd.Timedelta(minutes=range_minutes)
+        if first_end > last_start:
+            continue                      # windows would overlap -> skip (no leakage)
+        first_mask = np.asarray(di < first_end)
+        last_mask = np.asarray(di >= last_start)
+        if not first_mask.any() or not last_mask.any():
+            continue
+        opens = db["Open"].to_numpy()
+        closes = db["Close"].to_numpy()
+        first_open = opens[first_mask][0]
+        first_close = closes[first_mask][-1]
+        if first_open <= 0:
+            continue
+        direction = 1.0 if first_close > first_open else (-1.0 if first_close < first_open else 0.0)
+        if long_only and direction < 0:
+            direction = 0.0
+        sig = pd.Series(0.0, index=db.index)
+        sig[last_mask] = direction
+        sig.iloc[-1] = 0.0                # intraday square-off
+        out.loc[db.index] = sig.values
+    return out
