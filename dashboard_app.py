@@ -35,10 +35,12 @@ from src.dashboard_data import (
     load_treasury,
     performance_table,
 )
-from src.ui_theme import ACCENT, BLUE, GREEN, GREY, RED
+from src.ui_components import header_bar, inject_css, kpi_cards
+from src.ui_theme import ACCENT, BLUE, GREEN, GREY, RED, style_fig
 
-st.set_page_config(page_title="Quant Research Dashboard",
+st.set_page_config(page_title="Quant Research Terminal",
                    layout="wide", initial_sidebar_state="expanded")
+inject_css()
 
 
 # ------------------------------------------------------------------ #
@@ -52,9 +54,13 @@ def _fmt_pct(x, d=2):
 
 
 def kpi_row(items):
-    cols = st.columns(len(items))
-    for col, (label, value, help_txt) in zip(cols, items):
-        col.metric(label, value, help=help_txt)
+    """Render KPI cards. Items are (label, value, help[, tone]); tone in
+    {None,'pos','neg','accent'} colours the value."""
+    cards = []
+    for it in items:
+        tone = it[3] if len(it) > 3 else None
+        cards.append({"label": it[0], "value": it[1], "sub": it[2], "tone": tone})
+    kpi_cards(cards)
 
 
 def gauge(value, title, good_high=True, lo=0.0, hi=1.0):
@@ -106,10 +112,19 @@ strat = perf.iloc[0].to_dict() if not perf.empty else {}
 dsr = evidence.get("deflated_sharpe", {})
 pbo = evidence.get("pbo", {})
 
-st.title("Quant Research Dashboard")
-st.caption(f"{labels.get(universe, universe)}  -  "
-           f"{evidence.get('start_date','?')} -> {evidence.get('end_date','?')}  -  "
-           f"net of {evidence.get('cost_tier','?')}-cap costs")
+_pbo_val = pbo.get("pbo", float("nan"))
+header_bar(
+    "QUANT RESEARCH TERMINAL",
+    f"{labels.get(universe, universe)}  -  {evidence.get('start_date', '?')} -> "
+    f"{evidence.get('end_date', '?')}  -  net of {evidence.get('cost_tier', '?')}-cap costs",
+    stats=[
+        ("CAGR", _fmt_pct(strat.get("cagr", 0))),
+        ("Sharpe", f"{strat.get('sharpe', 0):.2f}"),
+        ("Max DD", _fmt_pct(strat.get("max_drawdown", 0))),
+        ("DSR", _fmt_pct(dsr.get("deflated_sharpe", 0), 0)),
+        ("PBO", _fmt_pct(_pbo_val, 0) if _pbo_val == _pbo_val else "-"),
+    ],
+)
 
 tabs = st.tabs(["Overview", "Performance", "Validation", "Survivorship",
                 "Live & Targets", "Treasury", "Terminal"])
@@ -118,10 +133,12 @@ tabs = st.tabs(["Overview", "Performance", "Validation", "Survivorship",
 # Overview
 # ------------------------------------------------------------------ #
 with tabs[0]:
+    _cagr = strat.get("cagr", 0)
     kpi_row([
-        ("CAGR", _fmt_pct(strat.get("cagr", 0)), "Compound annual growth, net of costs"),
-        ("Sharpe", f"{strat.get('sharpe', 0):.2f}", "Excess return / volatility"),
-        ("Max Drawdown", _fmt_pct(strat.get("max_drawdown", 0)), "Peak-to-trough"),
+        ("CAGR", _fmt_pct(_cagr), "Compound annual growth, net of costs",
+         "pos" if _cagr >= 0 else "neg"),
+        ("Sharpe", f"{strat.get('sharpe', 0):.2f}", "Excess return / volatility", "accent"),
+        ("Max Drawdown", _fmt_pct(strat.get("max_drawdown", 0)), "Peak-to-trough", "neg"),
         ("Deflated Sharpe", _fmt_pct(dsr.get("deflated_sharpe", 0), 0),
          "Prob. true Sharpe > 0 after adjusting for trials"),
         ("PBO", _fmt_pct(pbo.get("pbo", float('nan')), 0) if pbo.get("pbo") == pbo.get("pbo") else "-",
@@ -136,12 +153,8 @@ with tabs[0]:
             fig.add_trace(go.Scatter(x=norm.index, y=norm.values, name=col,
                                      line=dict(width=2.4 if col == strat_name else 1.4,
                                                color=palette.get(col, GREY))))
-        fig.update_layout(title="Growth of Rs 1 (net of costs; benchmarks gross)",
-                          yaxis_type="log", height=440,
-                          paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                          font={"color": "#e2e8f0"}, legend=dict(orientation="h", y=-0.2),
-                          margin=dict(l=10, r=10, t=50, b=10))
-        fig.update_xaxes(gridcolor="#1e293b"); fig.update_yaxes(gridcolor="#1e293b")
+        style_fig(fig, height=440,
+                  title="Growth of Rs 1 (net of costs; benchmarks gross)", log_y=True)
         st.plotly_chart(fig, width="stretch")
     sv = evidence.get("survivorship", {})
     bn, be = sv.get("breakeven_nifty_pct"), sv.get("breakeven_ew_pct")
@@ -175,8 +188,7 @@ with tabs[1]:
             colorscale="RdYlGn", zmid=0,
             text=(annual.T.values * 100).round(1), texttemplate="%{text}%",
             colorbar=dict(title="%")))
-        fig.update_layout(height=240, paper_bgcolor="rgba(0,0,0,0)",
-                          font={"color": "#e2e8f0"}, margin=dict(l=10, r=10, t=10, b=10))
+        style_fig(fig, height=240, legend=False)
         st.plotly_chart(fig, width="stretch")
 
     tearsheet = os.path.join("data", "results", evidence.get("tearsheet", ""))
@@ -226,12 +238,8 @@ with tabs[3]:
                                          name=col.replace("excess_vs_", "vs "),
                                          line=dict(color=color, width=2.2)))
         fig.add_hline(y=0, line_dash="dash", line_color=RED)
-        fig.update_layout(title="Excess CAGR after annual survivorship haircut",
-                          xaxis_title="Haircut (%/yr)", yaxis_title="Excess CAGR (%)",
-                          height=380, paper_bgcolor="rgba(0,0,0,0)",
-                          plot_bgcolor="rgba(0,0,0,0)", font={"color": "#e2e8f0"},
-                          margin=dict(l=10, r=10, t=50, b=10))
-        fig.update_xaxes(gridcolor="#1e293b"); fig.update_yaxes(gridcolor="#1e293b")
+        style_fig(fig, height=380, title="Excess CAGR after annual survivorship haircut")
+        fig.update_layout(xaxis_title="Haircut (%/yr)", yaxis_title="Excess CAGR (%)")
         st.plotly_chart(fig, width="stretch")
         st.caption("Empirical small-cap survivorship bias is ~1-4%/yr. Where a line "
                    "crosses zero is the breakeven haircut for that benchmark.")
@@ -253,12 +261,9 @@ with tabs[4]:
         with c2:
             fig = go.Figure(go.Bar(x=targets["weight"], y=targets["symbol"],
                                    orientation="h", marker_color=ACCENT))
-            fig.update_layout(title=f"{len(targets)} holdings (equal-weight)",
-                              height=420, paper_bgcolor="rgba(0,0,0,0)",
-                              plot_bgcolor="rgba(0,0,0,0)", font={"color": "#e2e8f0"},
-                              margin=dict(l=10, r=10, t=50, b=10),
-                              yaxis=dict(autorange="reversed"))
-            fig.update_xaxes(gridcolor="#1e293b")
+            style_fig(fig, height=420, title=f"{len(targets)} holdings (equal-weight)",
+                      legend=False)
+            fig.update_layout(yaxis=dict(autorange="reversed"))
             st.plotly_chart(fig, width="stretch")
     live_eq = load_live_equity(universe)
     if not live_eq.empty and len(live_eq) > 2:
@@ -318,9 +323,11 @@ with tabs[6]:
             hi52, lo52 = float(df["High"].tail(252).max()), float(df["Low"].tail(252).min())
             kpi_row([
                 (f"{sym} last", f"Rs {last:,.2f}", "Latest close"),
-                ("1-day", f"{chg*100:+.2f}%", "Close-over-close"),
+                ("1-day", f"{chg*100:+.2f}%", "Close-over-close", "pos" if chg >= 0 else "neg"),
                 ("52-week range", f"Rs {lo52:,.0f} - Rs {hi52:,.0f}", "Trailing 1-year"),
-                ("Technical bias", summ["bias"], f"{summ['buy']} bullish / {summ['sell']} bearish signals"),
+                ("Technical bias", summ["bias"],
+                 f"{summ['buy']} bullish / {summ['sell']} bearish signals",
+                 "pos" if summ["score"] > 0 else ("neg" if summ["score"] < 0 else None)),
             ])
 
             overlays = c3.multiselect(

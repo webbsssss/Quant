@@ -30,6 +30,13 @@ def test_shared_theme_exposes_palette():
     for c in ("ACCENT", "GREEN", "RED", "BLUE", "GREY"):
         assert hasattr(ui_theme, c), f"ui_theme missing {c}"
         assert str(getattr(ui_theme, c)).startswith("#")
+    assert callable(ui_theme.style_fig)
+
+
+def test_ui_components_expose_helpers():
+    from src import ui_components
+    for fn in ("inject_css", "kpi_cards", "header_bar"):
+        assert callable(getattr(ui_components, fn, None)), f"ui_components missing {fn}"
 
 
 def test_dashboard_data_exposes_used_names():
