@@ -10,6 +10,8 @@ from __future__ import annotations
 import os
 from typing import Dict, List, Optional
 
+from .allocation import allocate_shares
+
 # Dhan app deep links for the manual money-movement steps (no payout API exists).
 DHAN_FUNDS_URL = "https://web.dhan.co"
 DHAN_ADD_FUNDS_HELP = "https://dhan.co/support/payments-and-money/fund-addition/"
@@ -56,13 +58,15 @@ def compute_rebalance(target_weights: Dict[str, float],
             orders.append({"symbol": sym, "side": "SELL", "quantity": int(qty),
                            "value": round(qty * px, 2), "reason": "exit (not in target)"})
 
-    # Entries / resizes toward target.
+    # Entries / resizes toward target, sized with the same budget-aware
+    # allocator the engine uses so the preview matches what would be placed.
+    priced = {s: prices[s] for s in targets if prices.get(s, 0.0) > 0}
+    target_qty = allocate_shares(targets, priced, capital)
     for sym, w in targets.items():
         px = prices.get(sym, 0.0)
         if px <= 0:
             continue
-        target_qty = int((capital * float(w)) / px)
-        delta = target_qty - int(current_qty.get(sym, 0))
+        delta = int(target_qty.get(sym, 0)) - int(current_qty.get(sym, 0))
         if delta == 0:
             continue
         value = abs(delta) * px

@@ -25,6 +25,7 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
+from .allocation import allocate_shares
 from .broker_adapter import (
     BrokerAdapter,
     BrokerCredentials,
@@ -138,14 +139,24 @@ class LiveExecutionEngine:
                           product_type=self.cfg.product_type, tag=self.cfg.tag),
                     value=qty * px, reason="exit (not in target)"))
 
-        # 2) Entries / resizes toward target.
-        for sym, w in tw.items():
+        # 2) Entries / resizes toward target. Price every name, then size the
+        #    whole book together with a budget-aware largest-remainder allocator
+        #    (better whole-share fidelity than independent flooring, and it
+        #    keeps the most expensive names instead of dropping them at low
+        #    capital).
+        prices: Dict[str, float] = {}
+        for sym in tw.index:
             px = self._price(sym, price_map)
             if px <= 0:
                 report.skipped.append(f"{sym}: no price")
                 continue
-            target_qty = int((capital * float(w)) / px)
-            delta = target_qty - current.get(sym, 0)
+            prices[sym] = px
+        target_qty = allocate_shares(tw.to_dict(), prices, capital)
+        for sym, w in tw.items():
+            px = prices.get(sym)
+            if not px:
+                continue
+            delta = int(target_qty.get(sym, 0)) - current.get(sym, 0)
             if delta == 0:
                 continue
             value = abs(delta) * px
@@ -173,13 +184,20 @@ class LiveExecutionEngine:
         current = self.current_quantities()
         tw = target_weights[target_weights > 0]
         target_syms = set(tw.index)
+        # Size the intended book with the same allocator plan_orders uses, so
+        # "matched" means the broker book equals what the engine would place.
+        tgt_prices: Dict[str, float] = {}
+        for sym in target_syms:
+            px = self._price(sym, price_map)
+            if px > 0:
+                tgt_prices[sym] = px
+        intended_qty = allocate_shares(tw.to_dict(), tgt_prices, capital)
         rows: List[dict] = []
         total_abs_drift_value = 0.0
         for sym in sorted(set(current) | target_syms):
-            px = self._price(sym, price_map)
+            px = tgt_prices.get(sym) or self._price(sym, price_map)
             held = int(current.get(sym, 0))
-            intended = (int((capital * float(tw[sym])) / px)
-                        if (sym in target_syms and px > 0) else 0)
+            intended = int(intended_qty.get(sym, 0)) if sym in target_syms else 0
             drift = held - intended
             drift_value = abs(drift) * px
             total_abs_drift_value += drift_value
