@@ -437,17 +437,24 @@ def build_target_weights(close: pd.DataFrame, rebalance_dates: List[pd.Timestamp
                         cfg: CrossSectionalConfig,
                         market_rets: Optional[pd.Series] = None,
                         sector_map: Optional[Dict[str, str]] = None,
-                        sentiment_fn=None) -> pd.DataFrame:
+                        sentiment_fn=None, eligibility_fn=None) -> pd.DataFrame:
     """Target portfolio weights at each rebalance date (rows=dates, cols=symbols).
 
     `sentiment_fn`, if given, is called as sentiment_fn(asof) -> Series(symbol->score)
     to supply a point-in-time sentiment tilt at each rebalance.
+    `eligibility_fn`, if given, is called as eligibility_fn(asof) -> set(symbols)
+    to restrict the universe to point-in-time index members (reduces
+    survivorship); names outside the set are dropped before ranking.
     """
     rows: Dict[pd.Timestamp, pd.Series] = {}
     for t in rebalance_dates:
         sent = sentiment_fn(t) if (sentiment_fn is not None and cfg.w_sentiment != 0) else None
         comp = composite_score(close, t, cfg, market_rets=market_rets,
                                sector_map=sector_map, sentiment_scores=sent)
+        if eligibility_fn is not None:
+            elig = eligibility_fn(t)
+            if elig:
+                comp = comp[comp.index.isin(elig)]
         if comp.size < cfg.min_names:
             continue
         k = max(1, int(round(cfg.top_quantile * comp.size)))
@@ -603,6 +610,7 @@ def run_cross_sectional(
     sector_map: Optional[Dict[str, str]] = None,
     sentiment_dir: Optional[str] = None,
     cost_model: Optional[MarketImpactModel] = None,
+    membership: Optional[dict] = None,
 ) -> PortfolioResult:
     """End-to-end: build weights from full history, backtest over [start, end]."""
     cfg = cfg or CrossSectionalConfig()
@@ -635,9 +643,13 @@ def run_cross_sectional(
         sentiment_fn = lambda asof: sentiment_scores_asof(sentiment_dir, symbols, asof)
 
     rebals = [pd.Timestamp(d) for d in rebalance_dates(eval_close.index, cfg.rebalance)]
+    elig_fn = None
+    if membership:
+        from .pit_universe import eligibility_fn as _pit_eligibility
+        elig_fn = _pit_eligibility(membership)
     target_weights = build_target_weights(
         close, rebals, cfg, market_rets=market_rets, sector_map=sector_map,
-        sentiment_fn=sentiment_fn,
+        sentiment_fn=sentiment_fn, eligibility_fn=elig_fn,
     )
     if target_weights.empty:
         raise ValueError("No tradeable rebalances (insufficient history/names).")
