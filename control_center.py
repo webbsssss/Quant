@@ -9,7 +9,8 @@ money in/out, risk), as opposed to dashboard_app.py which is the research view
 and routes any real orders through the same gated CLI path as the terminal, so
 the UI never bypasses the execution safety checks.
 
-Dark finance theme comes from .streamlit/config.toml.
+Dark finance theme comes from .streamlit/config.toml and the shared
+src/ui_components.inject_css() (same look as the research dashboard).
 """
 
 from __future__ import annotations
@@ -36,10 +37,12 @@ from src.dashboard_data import (
     load_ohlcv,
     load_treasury,
 )
-from src.ui_theme import ACCENT, GREEN, RED
+from src.ui_components import header_bar, inject_css, kpi_cards
+from src.ui_theme import ACCENT, GREEN, RED, style_fig
 
 st.set_page_config(page_title="Trading Control Center", layout="wide",
                    initial_sidebar_state="expanded")
+inject_css()
 
 # Default watchlist (NIFTY majors); extended by the active universe targets.
 DEFAULT_WATCHLIST = ["RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK",
@@ -88,9 +91,18 @@ st.sidebar.caption("Money in/out and selling holdings (eDIS T-PIN) are manual by
                    "regulation. The cockpit places orders and tracks capital; it "
                    "does not move bank funds.")
 
-st.title("Trading Control Center")
-st.caption(f"Universe: {universe}  -  {status['mode']}  -  orders route through the "
-           "gated CLI (dry-run by default)")
+_t = load_treasury(universe)
+_tgt = load_current_targets(universe)
+header_bar(
+    "TRADING CONTROL CENTER",
+    f"Universe: {universe}  -  orders route through the gated CLI (dry-run by default)",
+    stats=[
+        ("Broker", status["mode"]),
+        ("Equity", f"Rs {_t['equity']:,.0f}"),
+        ("Profit", f"Rs {_t['profit']:,.0f}"),
+        ("Targets", str(len(_tgt)) if not _tgt.empty else "0"),
+    ],
+)
 
 tabs = st.tabs(["Markets", "News", "Signals & Targets", "Portfolio",
                 "Treasury", "Risk"])
@@ -135,12 +147,9 @@ with tabs[0]:
             vol_colors = [GREEN if c >= o else RED for c, o in zip(df["Close"], df["Open"])]
             fig.add_trace(go.Bar(x=df.index, y=df["Volume"], marker_color=vol_colors,
                                  showlegend=False), row=2, col=1)
-            fig.update_layout(height=520, template="plotly_dark",
-                              paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                              font={"color": "#e2e8f0"}, margin=dict(l=10, r=10, t=30, b=10),
-                              xaxis_rangeslider_visible=False,
-                              legend=dict(orientation="h", y=1.02))
-            fig.update_xaxes(gridcolor="#1e293b"); fig.update_yaxes(gridcolor="#1e293b")
+            style_fig(fig, height=520)
+            fig.update_layout(xaxis_rangeslider_visible=False,
+                              legend=dict(orientation="h", y=1.02, bgcolor="rgba(0,0,0,0)"))
             st.plotly_chart(fig, width="stretch")
 
 # ------------------------------------------------------------------ #
@@ -198,11 +207,13 @@ with tabs[2]:
 with tabs[3]:
     st.subheader("Account & positions")
     t = load_treasury(universe)
-    cols = st.columns(4)
-    cols[0].metric("Net invested", f"Rs {t['net_invested']:,.0f}")
-    cols[1].metric("Equity (MTM)", f"Rs {t['equity']:,.0f}")
-    cols[2].metric("Profit", f"Rs {t['profit']:,.0f}")
-    cols[3].metric("Open positions", str(len(t["positions"])))
+    kpi_cards([
+        {"label": "Net invested", "value": f"Rs {t['net_invested']:,.0f}"},
+        {"label": "Equity (MTM)", "value": f"Rs {t['equity']:,.0f}"},
+        {"label": "Profit", "value": f"Rs {t['profit']:,.0f}",
+         "tone": "pos" if t["profit"] >= 0 else "neg"},
+        {"label": "Open positions", "value": str(len(t["positions"]))},
+    ])
     if t["positions"]:
         st.dataframe(pd.DataFrame(t["positions"]), width="stretch", hide_index=True)
     else:
@@ -244,11 +255,14 @@ with tabs[3]:
 with tabs[4]:
     st.subheader("Capital & profit")
     t = load_treasury(universe)
-    cols = st.columns(4)
-    cols[0].metric("Net invested", f"Rs {t['net_invested']:,.0f}")
-    cols[1].metric("Equity (MTM)", f"Rs {t['equity']:,.0f}")
-    cols[2].metric("Profit", f"Rs {t['profit']:,.0f}")
-    cols[3].metric("Withdrawable", f"Rs {t['withdrawable']:,.0f}")
+    kpi_cards([
+        {"label": "Net invested", "value": f"Rs {t['net_invested']:,.0f}"},
+        {"label": "Equity (MTM)", "value": f"Rs {t['equity']:,.0f}"},
+        {"label": "Profit", "value": f"Rs {t['profit']:,.0f}",
+         "tone": "pos" if t["profit"] >= 0 else "neg"},
+        {"label": "Withdrawable", "value": f"Rs {t['withdrawable']:,.0f}",
+         "tone": "accent" if t["withdrawable"] > 0 else None},
+    ])
 
     c1, c2 = st.columns(2)
     with c1:
