@@ -63,8 +63,10 @@ def test_eligibility_filter_restricts_universe():
 
 
 def test_load_real_nifty_history():
+    import pytest
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     m = load_membership(os.path.join(root, "data", "universe", "nifty_50_history.json"))
-    assert m is not None and snapshot_dates(m)
-    mem2019 = members_asof(m, "2019-06-01")
-    assert "RELIANCE" in mem2019           # resolves to the 2018 snapshot
+    if m is None:
+        pytest.skip("nifty_50_history.json not present (data/universe is gitignored)")
+    assert snapshot_dates(m)
+    assert "RELIANCE" in members_asof(m, "2019-06-01")           # resolves to the 2018 snapshot
