@@ -129,6 +129,12 @@ class CrossSectionalConfig:
 
     # Portfolio.
     top_quantile: float = 0.20      # hold the top 20% of ranked names
+    # Hard cap on the number of long names (top-N by score). None = no cap
+    # (the canonical strategy). Used for low-capital / concentrated variants:
+    # fewer, equally weighted names cost far less to hold in whole shares, at
+    # the cost of higher concentration and variance. Pair with
+    # max_weight >= 1/max_holdings to stay fully invested.
+    max_holdings: Optional[int] = None
     long_short: bool = False        # long-only by default
     max_weight: float = 0.10        # per-name cap (gross)
     rebalance: str = "ME"           # month-end rebalances
@@ -458,6 +464,8 @@ def build_target_weights(close: pd.DataFrame, rebalance_dates: List[pd.Timestamp
         if comp.size < cfg.min_names:
             continue
         k = max(1, int(round(cfg.top_quantile * comp.size)))
+        if cfg.max_holdings is not None:
+            k = max(1, min(k, int(cfg.max_holdings)))
         ordered = comp.sort_values(ascending=False)
         longs = ordered.head(k)
 

@@ -335,3 +335,30 @@ def test_hrp_build_target_weights_is_causal():
     full = build_target_weights(close, [t], cfg)
     trunc = build_target_weights(close.loc[:t], [t], cfg)
     pd.testing.assert_frame_equal(full, trunc)
+
+
+
+def test_max_holdings_caps_to_top_n():
+    # The top-N cap holds at most N names, picks the highest-ranked subset of
+    # the uncapped selection (no leakage), and stays fully invested when
+    # max_weight >= 1/N.
+    price_dict, _ = _synthetic_prices()
+    close = build_close_panel(price_dict)
+    rebs = [pd.Timestamp(d) for d in rebalance_dates(close.index[-200:], "ME")]
+    base = CrossSectionalConfig(top_quantile=0.50, max_weight=0.40)   # would hold 10/20
+    capped = replace(base, max_holdings=3)
+
+    tw_full = build_target_weights(close, rebs, base)
+    tw_cap = build_target_weights(close, rebs, capped)
+
+    for t in tw_cap.index:
+        held_cap = set(tw_cap.loc[t][tw_cap.loc[t] > 0].index)
+        held_full = set(tw_full.loc[t][tw_full.loc[t] > 0].index)
+        assert len(held_cap) <= 3
+        assert held_cap <= held_full          # capped set is a subset of the full top-quantile
+
+    last = tw_cap.iloc[-1]
+    longs = last[last > 0]
+    assert len(longs) == 3
+    assert abs(longs.sum() - 1.0) < 1e-6       # fully invested
+    assert (longs - 1.0 / 3).abs().max() < 1e-6  # equal-weighted across the 3
