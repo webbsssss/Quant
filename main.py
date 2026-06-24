@@ -586,10 +586,29 @@ def _load_nifty50_long(start_date, end_date):
     return _load_nifty50(start_date, end_date)
 
 
-def _strategy_profile(universe_label):
+# Live/paper concentrated variant: cap the live book to the top-N names by
+# score so a small account can hold the basket in whole shares. None = the full
+# validated strategy. This affects ONLY the live tracker / paper trading - the
+# evidence pack always runs the full strategy.
+LIVE_MAX_HOLDINGS = {"midsmall": 8}
+
+
+def _live_max_holdings(universe_label, override=None):
+    """Resolve the live top-N cap: an explicit override wins, else the
+    configured per-universe default, else None (the full strategy)."""
+    if override is not None:
+        return int(override)
+    return LIVE_MAX_HOLDINGS.get(universe_label)
+
+
+def _strategy_profile(universe_label, max_holdings=None):
     """Canonical (universe -> symbols, cost model, config, tier) for the live
     tracker and evidence pack. Large caps use sector-neutral scoring; mid/small
     caps skip it (no sector map) and use the mid-cap cost tier.
+
+    max_holdings (top-N cap) is applied only when passed - by the live/paper
+    paths for a low-capital concentrated book. The evidence pack calls this
+    without it, so the headline evidence always reflects the full strategy.
     """
     from src import config as cfg_mod
     if universe_label == "midsmall":
@@ -598,10 +617,12 @@ def _strategy_profile(universe_label):
     else:
         syms = getattr(cfg_mod, "STOCK_UNIVERSE_EXTENDED", cfg_mod.STOCK_UNIVERSE)
         tier, cost_tier, sector_neutral = TIER_LARGE_CAP, "large", True
+    mh = int(max_holdings) if max_holdings else None
     cfg = CrossSectionalConfig(
         w_momentum=1.0, w_lowvol=1.0, w_reversal=0.0, top_quantile=0.20,
         long_short=False, target_vol=0.12, use_residual_momentum=True,
-        sector_neutral=sector_neutral,
+        sector_neutral=sector_neutral, max_holdings=mh,
+        max_weight=(max(0.10, 1.0 / mh + 1e-9) if mh else 0.10),
     )
     cost_model = model_for_tier(tier, brokerage_rate=0.0003, segment=Segment.DELIVERY)
     return syms, cost_model, cfg, cost_tier
@@ -806,7 +827,7 @@ def run_evidence_pack(start_date, end_date, universe="extended", cs_ensemble=Fal
 
 
 def run_live_update(no_refresh=False, capture_sentiment=False, universe_label="extended",
-                    sentiment_backend="lexicon"):
+                    sentiment_backend="lexicon", max_holdings=None):
     """Advance the forward out-of-sample track record by one step.
 
     Refreshes prices, generates today's point-in-time target weights, appends
@@ -818,7 +839,8 @@ def run_live_update(no_refresh=False, capture_sentiment=False, universe_label="e
     logger.info("=" * 60)
 
     from src import config as cfg_mod
-    universe, cost_model, cfg, cost_tier = _strategy_profile(universe_label)
+    mh = _live_max_holdings(universe_label, max_holdings)
+    universe, cost_model, cfg, cost_tier = _strategy_profile(universe_label, max_holdings=mh)
     rf_annual = float(getattr(cfg_mod, "RISK_FREE_RATE", 0.065))
     base = os.path.dirname(os.path.abspath(__file__))
     data_dir = os.path.join(base, "data")
@@ -875,7 +897,8 @@ def run_live_update(no_refresh=False, capture_sentiment=False, universe_label="e
         f"- Inception: **{inception.date()}**  |  As of: **{asof.date()}**  |  "
         f"Updated: {run_ts.isoformat(timespec='seconds')}",
         f"- Strategy: residual-momentum + low-vol"
-        f"{', sector-neutral' if cfg.sector_neutral else ''}, long-only, top 20%, "
+        f"{', sector-neutral' if cfg.sector_neutral else ''}, long-only, "
+        f"{('top-%d (concentrated)' % cfg.max_holdings) if cfg.max_holdings else 'top 20%'}, "
         f"12% vol target; monthly rebalance; {cost_tier}-cap costs; net of costs.",
         f"- Provenance: every target below is appended to `{sig_path}` at "
         "generation time and never rewritten - this is the out-of-sample proof.",
@@ -1328,9 +1351,9 @@ def _mark_paper_to_market(adapter):
     return adapter
 
 
-def _latest_target_weights(universe_label):
+def _latest_target_weights(universe_label, max_holdings=None):
     """Point-in-time target weights as of the latest cached data, plus a price map."""
-    syms, _, cfg, _ = _strategy_profile(universe_label)
+    syms, _, cfg, _ = _strategy_profile(universe_label, max_holdings=max_holdings)
     engineer = FeatureEngineer()
     price_dict = {s: engineer.load_stock_data(s) for s in syms}
     price_dict = {s: d for s, d in price_dict.items() if d is not None and not d.empty}
@@ -1355,7 +1378,7 @@ def _latest_target_weights(universe_label):
 
 
 def run_live_trade(universe_label="extended", broker="paper", execute=False,
-                   allow_live=False):
+                   allow_live=False, max_holdings=None):
     """One execution cycle: strategy targets -> risk-checked orders. Paper by
     default; dry-run unless --execute; real broker gated behind confirmation.
     """
@@ -1368,7 +1391,8 @@ def run_live_trade(universe_label="extended", broker="paper", execute=False,
     os.makedirs(live_dir, exist_ok=True)
     ledger = CapitalLedger(os.path.join(live_dir, "ledger.json"))
 
-    weights, price_map, asof = _latest_target_weights(universe_label)
+    weights, price_map, asof = _latest_target_weights(
+        universe_label, max_holdings=_live_max_holdings(universe_label, max_holdings))
     if weights is None or weights.empty:
         logger.error("No target weights available (collect data / check universe).")
         return None
@@ -2134,6 +2158,7 @@ def main():
     parser.add_argument("--execute", action="store_true", help="Actually place orders (default is dry-run planning only)")
     parser.add_argument("--i-understand-live", action="store_true", help="Required acknowledgement to route REAL orders via a live broker")
     parser.add_argument("--trade-universe", type=str, default="extended", choices=["extended", "midsmall"], help="Which strategy's targets to trade")
+    parser.add_argument("--max-holdings", type=int, default=None, help="Cap the LIVE/paper book to the top-N names by score (low-capital concentrated variant; default top-8 for midsmall). Does not affect the evidence pack.")
     parser.add_argument("--deposit", type=float, default=None, help="Record a capital deposit (INR) into the account ledger")
     parser.add_argument("--withdraw", type=float, default=None, help="Record a manual withdrawal (INR) you performed in the broker app")
     parser.add_argument("--profit-report", action="store_true", help="Show equity vs invested capital and withdrawable profit (with manual payout steps)")
@@ -2297,7 +2322,8 @@ def main():
         run_live_update(no_refresh=args.live_no_refresh,
                         capture_sentiment=args.live_capture_sentiment,
                         universe_label=args.live_universe,
-                        sentiment_backend=args.sentiment_backend)
+                        sentiment_backend=args.sentiment_backend,
+                        max_holdings=args.max_holdings)
 
     # STEP 5g: Survivorship-bias sensitivity (midcap)
     if args.survivorship:
@@ -2320,7 +2346,8 @@ def main():
     # STEP 5i: Live trade cycle (paper default; real broker gated)
     if args.live_trade:
         run_live_trade(universe_label=args.trade_universe, broker=args.broker,
-                       execute=args.execute, allow_live=args.i_understand_live)
+                       execute=args.execute, allow_live=args.i_understand_live,
+                       max_holdings=args.max_holdings)
 
     # STEP 5d: Point-in-time news sentiment capture
     if args.update_sentiment:
