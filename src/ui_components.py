@@ -26,10 +26,13 @@ _CSS = """
 html, body, [class*="css"], .stApp, .stMarkdown, p, span, label, div, button {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
-#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] {
-  visibility: hidden; height: 0;
-}
-.block-container { padding-top: 1.0rem; padding-bottom: 2rem; max-width: 1500px; }
+#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"],
+header[data-testid="stHeader"] { display: none !important; }
+html { scroll-behavior: smooth; }
+.block-container { padding-top: 1.6rem; padding-bottom: 2rem; max-width: 1500px; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #24365c; border-radius: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
 h1, h2, h3 { letter-spacing: .2px; color: var(--txt); }
 
 /* header bar */
