@@ -1524,6 +1524,17 @@ def run_cross_sectional_report(start_date, end_date, long_short=False,
     report.dsr = deflated_sharpe_ratio(strat_returns, sr_trials=sr_trials, rf_annual=rf_annual)
     report.pbo = cscv_pbo(returns_matrix, n_splits=10)
 
+    # Statistical robustness: stationary-bootstrap CI on the headline Sharpe, and
+    # White's Reality Check over the searched grid vs the equal-weight benchmark.
+    from src.robustness import ann_sharpe, bootstrap_metric_ci, reality_check
+    report.bootstrap = bootstrap_metric_ci(
+        strat_returns, lambda r: ann_sharpe(r, rf_annual=rf_annual), n_boot=1000)
+    if ew_prices:
+        ew_ret = equity_to_returns(equal_weight_equity(ew_prices, 1_000_000))
+        excess = pd.DataFrame(config_returns).sub(ew_ret, axis=0).dropna(how="any")
+        if not excess.empty:
+            report.reality_check = reality_check(excess, n_boot=1000)
+
     results_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "results")
     os.makedirs(results_dir, exist_ok=True)
     md = report.to_markdown("Cross-Sectional Factor Strategy - Benchmark Report")

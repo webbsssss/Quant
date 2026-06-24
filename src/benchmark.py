@@ -294,6 +294,8 @@ class BenchmarkReport:
     dsr: dict = field(default_factory=dict)
     pbo: dict = field(default_factory=dict)
     curves: Dict[str, pd.Series] = field(default_factory=dict)
+    bootstrap: dict = field(default_factory=dict)
+    reality_check: dict = field(default_factory=dict)
 
     def add_curve(self, name: str, equity: pd.Series) -> None:
         stats = performance_stats(
@@ -316,6 +318,8 @@ class BenchmarkReport:
             "performance": self.table().reset_index().to_dict(orient="records"),
             "deflated_sharpe": self.dsr,
             "pbo": self.pbo,
+            "bootstrap": self.bootstrap,
+            "reality_check": self.reality_check,
         }
 
     def to_markdown(self, title: str = "Strategy Benchmark Report") -> str:
@@ -351,6 +355,23 @@ class BenchmarkReport:
                 f"**{self.pbo['pbo']:.1%}** "
                 f"(over {self.pbo.get('n_combinations', 0)} CSCV splits, "
                 f"{self.pbo.get('n_configs', 0)} configs)",
+                "",
+            ]
+        if self.bootstrap and not math.isnan(self.bootstrap.get("lo", float("nan"))):
+            b = self.bootstrap
+            lines += [
+                f"- Stationary-bootstrap 95% CI for annualised Sharpe "
+                f"({b.get('n_boot', 0)} resamples): "
+                f"**[{b.get('lo', 0):.2f}, {b.get('hi', 0):.2f}]** "
+                f"(point {b.get('point', 0):.2f})",
+                "",
+            ]
+        if self.reality_check and not math.isnan(self.reality_check.get("pvalue", float("nan"))):
+            rc = self.reality_check
+            lines += [
+                f"- White's Reality Check p-value (best of "
+                f"{rc.get('n_strategies', 0)} configs vs equal-weight): "
+                f"**{rc['pvalue']:.3f}** (low = the edge survives the config search)",
                 "",
             ]
         lines += [
