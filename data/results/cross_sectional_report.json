@@ -2,14 +2,25 @@
   "rf_annual": 0.065,
   "performance": [
     {
-      "name": "Cross-sectional (top 20%)",
-      "cagr": 0.24833220117625143,
-      "volatility": 0.14668300562874914,
-      "sharpe": 1.249853044600548,
-      "sortino": 1.4026903233382884,
-      "max_drawdown": -0.29504945367841817,
-      "calmar": 0.841662975749533,
-      "positive_day_rate": 0.6034953577280174,
+      "name": "Cross-sectional ENSEMBLE (top-quantile blend)",
+      "cagr": 0.24192022832305993,
+      "volatility": 0.14619659629376033,
+      "sharpe": 1.210152854499875,
+      "sortino": 1.362292457122955,
+      "max_drawdown": -0.29365401748080333,
+      "calmar": 0.8238274088617727,
+      "positive_day_rate": 0.5953031130529766,
+      "n_periods": 1831
+    },
+    {
+      "name": "Cross-sectional (top 20%) [single-config]",
+      "cagr": 0.24793439510101778,
+      "volatility": 0.14667749599081747,
+      "sharpe": 1.2471878788581863,
+      "sortino": 1.39930051710124,
+      "max_drawdown": -0.29504945614138467,
+      "calmar": 0.8403146995878893,
+      "positive_day_rate": 0.6040415073730202,
       "n_periods": 1831
     },
     {
@@ -29,21 +40,21 @@
       "volatility": 0.1877869372084899,
       "sharpe": 0.7172980574046323,
       "sortino": 0.8240016078962068,
-      "max_drawdown": -0.3768217488759745,
-      "calmar": 0.5299566860493066,
+      "max_drawdown": -0.3768217488759748,
+      "calmar": 0.5299566860493061,
       "positive_day_rate": 0.5816493719279082,
       "n_periods": 1831
     }
   ],
   "deflated_sharpe": {
-    "sharpe_annual": 1.143738177994448,
-    "sharpe_per_period": 0.07204873295103421,
-    "sr_star_per_period": 0.003682894610930135,
+    "sharpe_annual": 1.111796848995299,
+    "sharpe_per_period": 0.07003661835397125,
+    "sr_star_per_period": 0.0036671404089958816,
     "n_trials": 5,
-    "skew": -1.6465648961416413,
-    "kurtosis": 20.87444491477052,
-    "psr": 0.9980185454694629,
-    "deflated_sharpe": 0.9968698523250333,
+    "skew": -1.6436112621318366,
+    "kurtosis": 21.680135604341135,
+    "psr": 0.9974879703511315,
+    "deflated_sharpe": 0.9960765906297692,
     "n_periods": 1831
   },
   "pbo": {
@@ -53,5 +64,20 @@
     "n_combinations": 252,
     "logits": [],
     "median_logit": -0.6931471805599454
+  },
+  "bootstrap": {
+    "point": 1.210152854499875,
+    "lo": 0.2274797707771285,
+    "hi": 2.414998645204199,
+    "mean": 1.2581243959090032,
+    "n_boot": 1000,
+    "n_obs": 1831
+  },
+  "reality_check": {
+    "stat": 0.005518171246115887,
+    "pvalue": 0.353,
+    "n_strategies": 5,
+    "n_boot": 1000,
+    "n_obs": 1831
   }
 }
