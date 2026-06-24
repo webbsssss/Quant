@@ -929,6 +929,109 @@ def run_live_update(no_refresh=False, capture_sentiment=False, universe_label="e
     return latest_weights
 
 
+def run_factor_ic_analysis(start_date, end_date, universe="midsmall"):
+    """Factor information-coefficient analysis: how well each factor's score
+    predicts forward returns (leakage-free Spearman IC). Writes FACTOR_IC_<label>.md.
+    """
+    logger.info("=" * 60)
+    logger.info(f"STEP: FACTOR IC ANALYSIS ({universe})")
+    logger.info("=" * 60)
+    from dataclasses import replace
+
+    from src.cross_sectional import composite_score, rebalance_dates
+    from src.factor_ic import ic_decay, information_coefficient, quantile_spread
+
+    syms, cost_model, cfg, cost_tier = _strategy_profile(universe)
+    base = os.path.dirname(os.path.abspath(__file__))
+
+    engineer = FeatureEngineer()
+    price_dict = {}
+    for s in syms:
+        df = engineer.load_stock_data(s)
+        if df is not None and not df.empty:
+            price_dict[s] = df
+    if len(price_dict) < 20:
+        logger.error("Need >= 20 symbols for factor IC analysis. Run --collect-data first.")
+        return None
+
+    close = build_close_panel(price_dict)
+    rebals = [pd.Timestamp(d) for d in rebalance_dates(close.loc[start_date:end_date].index, "ME")]
+
+    market_rets = None
+    if cfg.use_residual_momentum:
+        mc = None
+        mpath = os.path.join(base, "data", "macro", "nifty50_index.csv")
+        if os.path.exists(mpath):
+            try:
+                mc = pd.read_csv(mpath, index_col=0, parse_dates=True)["Close"].dropna()
+            except Exception:
+                mc = None
+        market_rets = (mc.reindex(close.index).ffill().pct_change() if mc is not None
+                       else close.pct_change().mean(axis=1))
+    sec_map = None
+    if cfg.sector_neutral:
+        import json
+        sec_map = dict(SECTOR_MAP)
+        mid_path = os.path.join(base, "data", "universe", "sector_map_midsmall.json")
+        if os.path.exists(mid_path):
+            try:
+                sec_map.update(json.load(open(mid_path)))
+            except Exception:
+                pass
+
+    factors = {
+        "momentum": replace(cfg, w_momentum=1.0, w_lowvol=0.0, w_reversal=0.0),
+        "low_vol": replace(cfg, w_momentum=0.0, w_lowvol=1.0, w_reversal=0.0),
+        "composite": replace(cfg, w_momentum=1.0, w_lowvol=1.0, w_reversal=0.0),
+    }
+
+    def make_score_fn(fcfg):
+        return lambda asof: composite_score(close, asof, fcfg,
+                                            market_rets=market_rets, sector_map=sec_map)
+
+    def _f(x):
+        return f"{x:+.3f}" if x == x else "-"
+
+    rows = []
+    for name, fcfg in factors.items():
+        sfn = make_score_fn(fcfg)
+        ic = information_coefficient(close, rebals, sfn, horizon_days=21)
+        qs = quantile_spread(close, rebals, sfn, horizon_days=21, top_q=cfg.top_quantile)
+        dec = ic_decay(close, rebals, sfn, horizons=(21, 63, 126, 252))
+        rows.append((name, ic, qs, dec))
+        logger.info(f"  {name:>10}: IC {ic['ic_mean']:+.3f}  IR {ic['ic_ir']:+.2f}  "
+                    f"t {ic['t_stat']:+.2f}  hit {ic['hit_rate'] * 100:.0f}%  n {ic['n']}  "
+                    f"Qspread/mo {qs['mean_spread'] * 100:+.2f}%")
+
+    results_dir = os.path.join(base, "data", "results")
+    os.makedirs(results_dir, exist_ok=True)
+    label = "midsmall" if universe == "midsmall" else "extended"
+    lines = [
+        f"# Factor IC Analysis - {label}", "",
+        f"Leakage-free Spearman rank IC of each factor score (as-of date) vs the forward "
+        f"21-trading-day return; window {start_date} -> {end_date}; {len(price_dict)} names; "
+        f"monthly rebalances. Residual momentum {'on' if cfg.use_residual_momentum else 'off'}, "
+        f"sector-neutral {'on' if cfg.sector_neutral else 'off'}.", "",
+        "| Factor | IC mean | IC IR | t-stat | hit rate | Q-spread/mo | n |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for name, ic, qs, _dec in rows:
+        lines.append(f"| {name} | {_f(ic['ic_mean'])} | {_f(ic['ic_ir'])} | {_f(ic['t_stat'])} | "
+                     f"{ic['hit_rate'] * 100:.0f}% | {qs['mean_spread'] * 100:+.2f}% | {ic['n']} |")
+    lines += ["", "## IC decay (mean IC by forward horizon, trading days)", "",
+              "| Factor | 21d | 63d | 126d | 252d |", "| --- | --- | --- | --- | --- |"]
+    for name, _ic, _qs, dec in rows:
+        lines.append(f"| {name} | {_f(dec.get(21, float('nan')))} | {_f(dec.get(63, float('nan')))} "
+                     f"| {_f(dec.get(126, float('nan')))} | {_f(dec.get(252, float('nan')))} |")
+    lines += ["", "_IC > 0 means the factor ranks winners above losers; |IC| ~ 0.03-0.05 is "
+              "typical for a genuine single equity factor. IR and t-stat gauge consistency._"]
+    path = os.path.join(results_dir, f"FACTOR_IC_{label}.md")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    logger.info(f"Factor IC report written: {path}")
+    return rows
+
+
 def run_capacity_analysis(start_date, end_date, universe="midsmall"):
     """Capacity / liquidity analysis: sweep AUM through the impact-cost model and
     report the book size at which net Sharpe decays. Writes CAPACITY_<label>.md.
@@ -2023,6 +2126,8 @@ def main():
     parser.add_argument("--survivorship", action="store_true", help="Survivorship-bias sensitivity analysis on the midcap strategy (haircut sweep + phantom delistings)")
     parser.add_argument("--capacity", action="store_true", help="Capacity/liquidity analysis: sweep AUM through the impact-cost model and report where net Sharpe decays")
     parser.add_argument("--capacity-universe", type=str, default="midsmall", choices=["extended", "midsmall"], help="Universe for the capacity analysis")
+    parser.add_argument("--factor-ic", action="store_true", help="Factor IC analysis: leakage-free Spearman IC of each factor vs forward returns (+ quantile spread, decay)")
+    parser.add_argument("--factor-ic-universe", type=str, default="midsmall", choices=["extended", "midsmall"], help="Universe for the factor IC analysis")
     # --- Live trading workflow (paper by default; real broker gated) ---
     parser.add_argument("--live-trade", action="store_true", help="Run one execution cycle: strategy targets -> risk-checked orders (DRY-RUN unless --execute)")
     parser.add_argument("--broker", type=str, default="paper", choices=["paper", "zerodha", "dhan"], help="Execution broker (paper simulates; zerodha/dhan are real and gated)")
@@ -2071,6 +2176,7 @@ def main():
     if not (args.collect_data or args.process_features or args.train_models
             or args.backtest or args.walk_forward or args.benchmark or args.cross_sectional
             or args.evidence_pack or args.live_update or args.survivorship or args.capacity
+            or args.factor_ic
             or args.live_trade or args.deposit or args.withdraw or args.profit_report
             or args.update_sentiment or args.paper_trade
             or args.import_fii_dii_csv or args.run_all or args.dashboard or args.cockpit):
@@ -2200,6 +2306,10 @@ def main():
     if args.capacity:
         run_capacity_analysis(start_date=args.start_date, end_date=args.end_date,
                               universe=args.capacity_universe)
+
+    if args.factor_ic:
+        run_factor_ic_analysis(start_date=args.start_date, end_date=args.end_date,
+                               universe=args.factor_ic_universe)
 
     # STEP 5h: Treasury (deposit / withdraw / profit report)
     if args.deposit or args.withdraw or args.profit_report:
