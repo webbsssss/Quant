@@ -11,7 +11,7 @@ Deterministic given the cached price data in `data/stocks/` and `data/macro/nift
 
 | name | cagr | volatility | sharpe | sortino | max_drawdown | calmar | positive_day_rate | n_periods |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Cross-sectional (top 20%) | 14.59% | 14.95% | 0.54 | 0.62 | -31.46% | 0.46 | 57.78% | 1831 |
+| Cross-sectional (top 20%) | 14.58% | 14.95% | 0.54 | 0.62 | -31.46% | 0.46 | 57.78% | 1831 |
 | Buy&Hold NIFTY 50 | 11.27% | 17.57% | 0.27 | 0.32 | -38.44% | 0.29 | 54.03% | 1825 |
 | Equal-weight B&H (universe) | 19.89% | 18.37% | 0.73 | 0.84 | -36.06% | 0.55 | 58.22% | 1831 |
 
@@ -23,7 +23,11 @@ Deterministic given the cached price data in `data/stocks/` and `data/macro/nift
 - Probabilistic Sharpe Ratio (vs 0): **92.6%**
 - Deflated Sharpe Ratio (vs expected best-of-trials): **81.1%**
 
-- Probability of Backtest Overfitting (PBO): **15.5%** (over 252 CSCV splits, 5 configs)
+- Probability of Backtest Overfitting (PBO): **15.1%** (over 252 CSCV splits, 5 configs)
+
+- Stationary-bootstrap 95% CI for annualised Sharpe (1000 resamples): **[-0.27, 1.52]** (point 0.54)
+
+- White's Reality Check p-value (best of 5 configs vs equal-weight): **0.956** (low = the edge survives the config search)
 
 _Interpretation: DSR is the probability the true Sharpe exceeds the best you'd expect from luck across all trials; higher is better. PBO is the probability the selected configuration is overfit; lower is better (rule of thumb: < 50%, ideally < 20%). Benchmarks are gross of costs while the strategy is net, so the comparison is conservative._
 ## Calendar-year returns
@@ -37,7 +41,7 @@ _Interpretation: DSR is the probability the true Sharpe exceeds the best you'd e
 | 2023 | 43.6% | 19.4% | 42.0% |
 | 2024 | 12.0% | 8.8% | 25.6% |
 | 2025 | 5.0% | 10.1% | 4.5% |
-| 2026 | -6.3% | -10.6% | -2.9% |
+| 2026 | -6.4% | -10.6% | -2.9% |
 
 
 Strategy beat NIFTY in **6/8** calendar years (mean annual excess **+3.6%**).

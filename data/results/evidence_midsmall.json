@@ -65,6 +65,21 @@
     "logits": [],
     "median_logit": -0.6931471805599454
   },
+  "bootstrap": {
+    "point": 1.210152854499875,
+    "lo": 0.2274797707771285,
+    "hi": 2.414998645204199,
+    "mean": 1.2581243959090032,
+    "n_boot": 1000,
+    "n_obs": 1831
+  },
+  "reality_check": {
+    "stat": 0.005518171246115887,
+    "pvalue": 0.353,
+    "n_strategies": 5,
+    "n_boot": 1000,
+    "n_obs": 1831
+  },
   "universe": "midsmall",
   "cost_tier": "mid",
   "start_date": "2019-01-01",

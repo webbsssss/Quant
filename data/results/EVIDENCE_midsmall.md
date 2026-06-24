@@ -26,6 +26,10 @@ Deterministic given the cached price data in `data/stocks/` and `data/macro/nift
 
 - Probability of Backtest Overfitting (PBO): **82.1%** (over 252 CSCV splits, 5 configs)
 
+- Stationary-bootstrap 95% CI for annualised Sharpe (1000 resamples): **[0.23, 2.41]** (point 1.21)
+
+- White's Reality Check p-value (best of 5 configs vs equal-weight): **0.353** (low = the edge survives the config search)
+
 _Interpretation: DSR is the probability the true Sharpe exceeds the best you'd expect from luck across all trials; higher is better. PBO is the probability the selected configuration is overfit; lower is better (rule of thumb: < 50%, ideally < 20%). Benchmarks are gross of costs while the strategy is net, so the comparison is conservative._
 ## Why the ensemble is the headline
 
