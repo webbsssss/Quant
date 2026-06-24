@@ -29,6 +29,7 @@ data/macro/
 data/sentiment/
 data/fundamentals/
 data/universe/
+data/intraday/
 data/trading_log.db
 
 # OS / editor cruft

@@ -147,6 +147,30 @@ numbers were partly fictional.
 
 ---
 
+## Intraday research track (EXPERIMENTAL - not validated, not live)
+
+A separate, opt-in research scaffold for intraday / day-trading ideas, kept
+fully isolated from the validated positional strategy and from live trading:
+
+- `src/intraday_data.py` - intraday OHLCV via yfinance with honest free-data
+  limits (1m ~ 7 days; 5m/15m ~ 60 days; 60m ~ 730 days) and a local cache.
+- `src/intraday_signals.py` - a baseline opening-range-breakout signal
+  (leakage-free; intraday square-off).
+- `src/intraday_backtest.py` - a leakage-free, trade-based backtester that fills
+  at the next bar's open, exits at the close, and charges the full intraday cost
+  (spread + Segment.INTRADAY regulatory + brokerage), reporting NET vs GROSS.
+- `tools/intraday_research.py` - the research harness.
+
+Honest first result (ORB, 15m bars, 10 liquid large caps, ~57 trading days): a
+small GROSS edge (+8 bps/trade, 53.6% win rate, gross Sharpe 0.84) is **entirely
+consumed by the ~22 bps round-trip cost** - NET Sharpe -4.08, about -14 bps per
+trade. The naive intraday baseline loses money after costs. That is the expected
+starting point: any intraday edge must clear a high cost hurdle, and nothing here
+is close. Nothing on this track is wired to live trading, and nothing will be
+until it survives a longer, paid-data, walk-forward study with DSR/PBO controls.
+
+---
+
 ## 5b. Portfolio construction & robustness (Track B)
 
 A reproducible A/B harness (`tools/ab_experiment.py`) tested three config-driven,
