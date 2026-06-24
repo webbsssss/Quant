@@ -307,7 +307,3 @@ What remains:
 
 This project is for educational and research purposes only. Past performance is not indicative of future results. Trading involves risk, including the possible loss of principal. Users should conduct their own research and consider seeking advice from financial professionals before making investment decisions.
 
-## License
-
-MIT License - see LICENSE file for details.
-
