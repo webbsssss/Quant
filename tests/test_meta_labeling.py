@@ -81,3 +81,24 @@ def test_apply_meta_sizing_filter_and_scale():
 def test_walk_forward_empty_inputs():
     res = walk_forward_meta(pd.DataFrame(), pd.Series(dtype=int), pd.Series(dtype="datetime64[ns]"))
     assert res.n == 0 and np.isnan(res.auc)
+
+
+
+def _drift_noise_panel(n_days=500, n_names=8, drift=0.0015, vol=0.012, seed=3):
+    """Positive drift WITH noise (so trailing volatility is > 0 for triple-barrier)."""
+    idx = pd.bdate_range("2020-01-01", periods=n_days)
+    rng = np.random.default_rng(seed)
+    cols = {f"S{i}": 100 * np.exp(np.cumsum(rng.normal(drift, vol, n_days)))
+            for i in range(n_names)}
+    return pd.DataFrame(cols, index=idx)
+
+
+def test_build_meta_dataset_triple_barrier_labeling():
+    close = _drift_noise_panel()
+    rebals = list(close.index[300:460:21])
+    X, y, dates = build_meta_dataset(close, rebals, _trailing_score(close),
+                                     top_quantile=0.5, horizon_days=21, min_names=4,
+                                     labeling="triple_barrier", pt_mult=2.0, sl_mult=2.0)
+    assert len(X) == len(y) == len(dates) and len(X) > 0
+    assert set(y.unique()).issubset({0, 1})
+    assert y.mean() > 0.5            # strong positive drift -> profit-take usually first

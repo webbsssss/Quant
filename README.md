@@ -99,6 +99,7 @@ quant_trading_system/
 │   ├── factor_ic.py            # Factor IC / IR / quantile-spread / decay (--factor-ic)
 │   ├── pit_universe.py         # Point-in-time index membership (survivorship)
 │   ├── meta_labeling.py        # Walk-forward meta-labeling sizing overlay
+│   ├── triple_barrier.py       # Triple-barrier labels (pt/sl/time, vol-scaled)
 │   ├── tearsheet.py            # Charts and stability tables
 │   ├── trade_logger.py         # Trade audit logging
 │   ├── treasury.py             # Capital ledger and profit accounting

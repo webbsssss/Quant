@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from .factor_ic import _forward_return
+from .triple_barrier import daily_vol, triple_barrier_outcome
 
 
 @dataclass
@@ -55,16 +56,22 @@ def price_features(close: pd.DataFrame, asof: pd.Timestamp, names: Optional[Sequ
 def build_meta_dataset(close: pd.DataFrame, rebal_dates: Sequence[pd.Timestamp],
                        score_fn: Callable[[pd.Timestamp], pd.Series],
                        feature_fn: Optional[Callable] = None, top_quantile: float = 0.2,
-                       horizon_days: int = 21, min_names: int = 10):
+                       horizon_days: int = 21, min_names: int = 10,
+                       labeling: str = "horizon", pt_mult: float = 2.0,
+                       sl_mult: float = 2.0, vol_span: int = 20):
     """Build (X, y, dates) for the primary signal's longs.
 
     For each rebalance the top-`top_quantile` names by `score_fn` are the bets;
-    features come from `feature_fn(asof)` (default `price_features`, causal); the
-    label is 1 if the forward `horizon_days` return is positive. Returns aligned
+    features come from `feature_fn(asof)` (default `price_features`, causal). The
+    label marks a "successful" bet: labeling="horizon" (default) labels 1 if the
+    forward `horizon_days` return is positive; labeling="triple_barrier" labels by
+    the path-dependent, volatility-scaled triple barrier (pt_mult/sl_mult over
+    `horizon_days`). Returns aligned
     (X DataFrame, y Series of 0/1, dates Series of the rebalance date per row).
     """
     feature_fn = feature_fn or (lambda asof: price_features(close, asof))
     rows_x, ys, dts = [], [], []
+    vol_cache: dict = {}
     for t in rebal_dates:
         t = pd.Timestamp(t)
         if t not in close.index:
@@ -78,12 +85,27 @@ def build_meta_dataset(close: pd.DataFrame, rebal_dates: Sequence[pd.Timestamp],
         feats = feature_fn(t)
         if feats is None or feats.empty:
             continue
-        fwd = _forward_return(close, t, horizon_days).dropna()
-        common = longs.intersection(feats.index).intersection(fwd.index)
-        for s in common:
-            rows_x.append(feats.loc[s])
-            ys.append(1 if fwd[s] > 0 else 0)
-            dts.append(t)
+        cand = longs.intersection(feats.index)
+        if labeling == "triple_barrier":
+            for s in cand:
+                prices = close[s].dropna()
+                if s not in vol_cache:
+                    vol_cache[s] = daily_vol(prices, vol_span)
+                v = float(vol_cache[s].get(t, float("nan")))
+                if not np.isfinite(v) or v <= 0:
+                    continue
+                out = triple_barrier_outcome(prices, t, pt_mult * v, sl_mult * v, horizon_days)
+                if out is None:
+                    continue
+                rows_x.append(feats.loc[s])
+                ys.append(out["label"])
+                dts.append(t)
+        else:
+            fwd = _forward_return(close, t, horizon_days).dropna()
+            for s in cand.intersection(fwd.index):
+                rows_x.append(feats.loc[s])
+                ys.append(1 if fwd[s] > 0 else 0)
+                dts.append(t)
     if not rows_x:
         return pd.DataFrame(), pd.Series(dtype=int), pd.Series(dtype="datetime64[ns]")
     X = pd.DataFrame(rows_x).reset_index(drop=True)

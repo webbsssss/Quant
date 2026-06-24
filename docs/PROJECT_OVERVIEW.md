@@ -237,8 +237,10 @@ results, which is the point:
   the correction is only as good as the membership data, and free sources lack
   delisting-inclusive history (see section 5).
 - **Meta-labeling** (`src/meta_labeling.py`): an optional walk-forward, embargoed
-  secondary classifier that sizes/filters the primary longs by P(profitable). A
-  sizing overlay - it never changes which names the factor selects.
+  secondary classifier that sizes/filters the primary longs by P(profitable),
+  using either fixed-horizon or **triple-barrier** labels (`src/triple_barrier.py`:
+  volatility-scaled profit-take / stop-loss / time barriers, path-dependent and
+  leakage-free). A sizing overlay - it never changes which names the factor selects.
 
 ---
 
