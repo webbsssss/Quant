@@ -138,6 +138,8 @@ class CrossSectionalConfig:
     #   "inverse_vol" - risk-parity-lite: weight ~ 1/trailing-vol, capped and
     #                   renormalised. Uses only data up to each rebalance (causal).
     #   "score"       - proportional to composite score (tilts into the signal).
+    #   "hrp"         - Hierarchical Risk Parity (Lopez de Prado) on the longs'
+    #                   trailing-return covariance (causal); capped and renormalised.
     weighting: str = "equal"
 
     # Turnover control: per-name no-trade band (as a fraction of equity). At a
@@ -333,6 +335,70 @@ def _cap_and_renormalize(w: pd.Series, cap: float, n_iter: int = 8) -> pd.Series
     return w
 
 
+def _quasi_diag(link: np.ndarray) -> list:
+    """Leaf order from a linkage matrix (Lopez de Prado quasi-diagonalisation)."""
+    link = link.astype(int)
+    sort_ix = pd.Series([link[-1, 0], link[-1, 1]])
+    n_items = link[-1, 3]
+    while sort_ix.max() >= n_items:
+        sort_ix.index = range(0, sort_ix.shape[0] * 2, 2)
+        clusters = sort_ix[sort_ix >= n_items]
+        i = clusters.index
+        j = clusters.values - n_items
+        sort_ix[i] = link[j, 0]
+        right = pd.Series(link[j, 1], index=i + 1)
+        sort_ix = pd.concat([sort_ix, right]).sort_index()
+        sort_ix.index = range(sort_ix.shape[0])
+    return sort_ix.tolist()
+
+
+def _ivp(cov: pd.DataFrame, items: list) -> np.ndarray:
+    iv = 1.0 / np.diag(cov.loc[items, items].values)
+    return iv / iv.sum()
+
+
+def _cluster_var(cov: pd.DataFrame, items: list) -> float:
+    w = _ivp(cov, items).reshape(-1, 1)
+    sub = cov.loc[items, items].values
+    return float((w.T @ sub @ w)[0, 0])
+
+
+def _hrp_bisect(cov: pd.DataFrame, ordered: list) -> pd.Series:
+    """Recursive bisection: split the quasi-diagonal order, allocate by inverse
+    cluster variance (lower-variance cluster gets more weight)."""
+    w = pd.Series(1.0, index=ordered, dtype=float)
+    clusters = [ordered]
+    while clusters:
+        clusters = [half for c in clusters if len(c) > 1
+                    for half in (c[:len(c) // 2], c[len(c) // 2:])]
+        for i in range(0, len(clusters), 2):
+            c0, c1 = clusters[i], clusters[i + 1]
+            v0, v1 = _cluster_var(cov, c0), _cluster_var(cov, c1)
+            alpha = 1.0 - v0 / (v0 + v1) if (v0 + v1) > 0 else 0.5
+            w[c0] *= alpha
+            w[c1] *= 1.0 - alpha
+    return w
+
+
+def _hrp_weights(returns: pd.DataFrame) -> pd.Series:
+    """Hierarchical Risk Parity weights (Lopez de Prado, 2016) over `returns`
+    (dates x names): cluster names by correlation distance, then allocate by
+    recursive bisection of inverse variance - no covariance inversion required.
+    """
+    import scipy.cluster.hierarchy as sch
+    from scipy.spatial.distance import squareform
+    cov = returns.cov()
+    corr = returns.corr()
+    names = list(cov.columns)
+    if len(names) < 2:
+        return pd.Series(1.0, index=names)
+    dist = np.sqrt(np.clip((1.0 - corr.values) / 2.0, 0.0, None))
+    np.fill_diagonal(dist, 0.0)
+    link = sch.linkage(squareform(dist, checks=False), method="single")
+    ordered = [names[i] for i in _quasi_diag(link)]
+    return _hrp_bisect(cov, ordered).reindex(names)
+
+
 def _long_weights(longs: pd.Series, close: pd.DataFrame, asof: pd.Timestamp,
                   cfg: CrossSectionalConfig) -> pd.Series:
     """Causal per-name weights over the selected `longs` (index=symbols, sum=1).
@@ -354,6 +420,15 @@ def _long_weights(longs: pd.Series, close: pd.DataFrame, asof: pd.Timestamp,
         if float(s.sum()) <= 0:
             return pd.Series(1.0 / n, index=longs.index)
         return _cap_and_renormalize(s, cfg.max_weight)
+    if cfg.weighting == "hrp":
+        rets = close.loc[:asof].pct_change(fill_method=None).iloc[-cfg.vol_window:]
+        rets = rets.reindex(columns=longs.index).dropna(axis=1, how="any")
+        if rets.shape[1] < 2:
+            return pd.Series(1.0 / n, index=longs.index)
+        w = _hrp_weights(rets).reindex(longs.index).fillna(0.0)
+        if float(w.sum()) <= 0:
+            return pd.Series(1.0 / n, index=longs.index)
+        return _cap_and_renormalize(w, cfg.max_weight)
     # "equal" (default): exact 1/k, preserving the canonical strategy.
     return pd.Series(1.0 / n, index=longs.index)
 

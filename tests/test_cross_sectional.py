@@ -7,6 +7,7 @@ from src.cross_sectional import (
     SECTOR_MAP,
     CrossSectionalConfig,
     _cap_and_renormalize,
+    _hrp_weights,
     _long_weights,
     _winsorized_zscore,
     backtest_weights,
@@ -299,3 +300,38 @@ def test_run_cross_sectional_ensemble_smoke():
     assert (res.equity > 0).all()
     assert res.rebalances > 0
     assert res.total_cost_inr > 0
+
+
+# ------------------------------------------------------------------ #
+# HRP (Hierarchical Risk Parity) weighting
+# ------------------------------------------------------------------ #
+
+def test_hrp_weights_sum_to_one_and_positive():
+    price_dict, _ = _prices_dispersed_vol()
+    close = build_close_panel(price_dict)
+    rets = close.pct_change().dropna()
+    w = _hrp_weights(rets)
+    assert abs(w.sum() - 1.0) < 1e-9
+    assert (w > 0).all()
+    assert set(w.index) == set(close.columns)
+
+
+def test_hrp_long_weights_capped_and_sums_to_one():
+    price_dict, _ = _prices_dispersed_vol()
+    close = build_close_panel(price_dict)
+    t = close.index[-1]
+    longs = pd.Series(0.0, index=close.columns[:8])      # 8 selected names
+    cfg = CrossSectionalConfig(weighting="hrp", max_weight=0.30, vol_window=120)
+    w = _long_weights(longs, close, t, cfg)
+    assert abs(w.sum() - 1.0) < 1e-9
+    assert (w <= 0.30 + 1e-9).all() and (w >= -1e-12).all()
+
+
+def test_hrp_build_target_weights_is_causal():
+    price_dict, _ = _synthetic_prices()
+    close = build_close_panel(price_dict)
+    t = close.index[600]
+    cfg = CrossSectionalConfig(weighting="hrp", max_weight=1.0, vol_window=120)
+    full = build_target_weights(close, [t], cfg)
+    trunc = build_target_weights(close.loc[:t], [t], cfg)
+    pd.testing.assert_frame_equal(full, trunc)

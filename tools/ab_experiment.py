@@ -150,6 +150,7 @@ def make_configs(universe: str) -> dict[str, CrossSectionalConfig]:
         "baseline": base,
         "inv_vol": replace(base, weighting="inverse_vol"),
         "score_wt": replace(base, weighting="score"),
+        "hrp": replace(base, weighting="hrp"),
         "band0.005": replace(base, no_trade_band=0.005),
         "band0.01": replace(base, no_trade_band=0.01),
         "band0.02": replace(base, no_trade_band=0.02),
