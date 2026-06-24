@@ -13,7 +13,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from src.intraday_backtest import backtest_intraday, round_trip_cost_rate
+from src.execution_costs import Segment
+from src.intraday_backtest import _simulate_exit, backtest_intraday, round_trip_cost_rate
 from src.intraday_data import (
     INTERVAL_MAX_DAYS,
     fetch_intraday,
@@ -21,6 +22,7 @@ from src.intraday_data import (
     normalize_bars,
 )
 from src.intraday_signals import (
+    atr_series,
     intraday_momentum,
     opening_range_breakout,
     opening_range_volume,
@@ -153,3 +155,26 @@ def test_rvol_filter_reduces_trades():
     base = backtest_intraday({"AAA": bars}, rvol_min=0.0)
     filt = backtest_intraday({"AAA": bars}, rvol_min=1.5, rvol_lookback=5)
     assert base["n_trades"] > filt["n_trades"]
+
+
+def test_atr_series_positive_after_warmup():
+    bars = _day_bars("2026-06-22", [100, 101, 102, 103, 104, 105, 106, 107])
+    a = atr_series(bars, window=3)
+    assert a.dropna().gt(0).all()
+
+
+def test_simulate_exit_target_stop_and_eod():
+    # Long, ATR=2: target = entry + 1*ATR = 102, hit on bar1 (High 102).
+    db = pd.DataFrame({"High": [100, 102, 105], "Low": [99, 100, 103], "Close": [100, 101, 104]})
+    assert _simulate_exit(db, 0, 100.0, 1.0, atr=2.0, sl_mult=2.0, tp_mult=1.0) == 102.0
+    # Long, stop = entry - 1*ATR = 98, hit on bar1 (Low 96); target far -> stop wins.
+    db2 = pd.DataFrame({"High": [100, 99, 98], "Low": [99, 96, 95], "Close": [100, 97, 96]})
+    assert _simulate_exit(db2, 0, 100.0, 1.0, atr=2.0, sl_mult=1.0, tp_mult=5.0) == 98.0
+    # No ATR -> exit at the last close.
+    assert _simulate_exit(db, 0, 100.0, 1.0, atr=0.0, sl_mult=1.0, tp_mult=1.0) == 104.0
+
+
+def test_futures_cost_below_intraday():
+    fut = round_trip_cost_rate(2.0, 0.0003, Segment.FUTURES)
+    intr = round_trip_cost_rate(2.0, 0.0003, Segment.INTRADAY)
+    assert 0 < fut < intr      # futures STT (sell-side) is lower than intraday STT

@@ -22,21 +22,48 @@ import pandas as pd
 
 from .benchmark import performance_stats
 from .execution_costs import Segment, regulatory_cost_one_side
-from .intraday_signals import opening_range_breakout, opening_range_volume
+from .intraday_signals import atr_series, opening_range_breakout, opening_range_volume
 
 logger = logging.getLogger(__name__)
 IST = "Asia/Kolkata"
 
 
-def round_trip_cost_rate(spread_bps: float = 10.0, brokerage_rate: float = 0.0003) -> float:
-    """Round-trip intraday cost as a fraction of notional: full spread (half a
-    spread per side) + Segment.INTRADAY regulatory charges + brokerage on both
-    legs. Intraday STT is sell-side only, but spread and brokerage hit twice.
+def round_trip_cost_rate(spread_bps: float = 10.0, brokerage_rate: float = 0.0003,
+                         segment: Segment = Segment.INTRADAY) -> float:
+    """Round-trip cost as a fraction of notional: full spread (half a spread per
+    side) + segment regulatory charges + brokerage on both legs. Defaults to the
+    intraday segment; pass Segment.FUTURES for the lower-cost index-futures case.
     """
     half = spread_bps / 2.0 / 1e4
-    buy = half + regulatory_cost_one_side(1.0, brokerage_rate, True, Segment.INTRADAY)
-    sell = half + regulatory_cost_one_side(1.0, brokerage_rate, False, Segment.INTRADAY)
+    buy = half + regulatory_cost_one_side(1.0, brokerage_rate, True, segment)
+    sell = half + regulatory_cost_one_side(1.0, brokerage_rate, False, segment)
     return buy + sell
+
+
+def _simulate_exit(db, start_loc, entry, direction, atr, sl_mult, tp_mult):
+    """Walk bars from start_loc to the day's end, exiting at an ATR stop or
+    target if touched (stop checked first - pessimistic), else at the last close.
+    """
+    last_close = float(db["Close"].iloc[-1])
+    if atr <= 0 or (sl_mult <= 0 and tp_mult <= 0):
+        return last_close
+    stop = entry - direction * sl_mult * atr if sl_mult > 0 else None
+    target = entry + direction * tp_mult * atr if tp_mult > 0 else None
+    highs = db["High"].to_numpy()
+    lows = db["Low"].to_numpy()
+    for j in range(start_loc, len(db)):
+        hi, lo = float(highs[j]), float(lows[j])
+        if direction > 0:
+            if stop is not None and lo <= stop:
+                return stop
+            if target is not None and hi >= target:
+                return target
+        else:
+            if stop is not None and hi >= stop:
+                return stop
+            if target is not None and lo <= target:
+                return target
+    return last_close
 
 
 def backtest_intraday(bars_by_symbol: Dict[str, pd.DataFrame],
@@ -44,7 +71,9 @@ def backtest_intraday(bars_by_symbol: Dict[str, pd.DataFrame],
                       range_minutes: int = 15, long_only: bool = True,
                       spread_bps: float = 10.0, brokerage_rate: float = 0.0003,
                       rf_annual: float = 0.065,
-                      rvol_min: float = 0.0, rvol_lookback: int = 10) -> dict:
+                      rvol_min: float = 0.0, rvol_lookback: int = 10,
+                      sl_mult: float = 0.0, tp_mult: float = 0.0, atr_window: int = 14,
+                      segment: Segment = Segment.INTRADAY) -> dict:
     """Backtest a per-bar intraday signal across symbols; return stats + equity.
 
     Returns a dict with net/gross Sharpe and CAGR, win rate, trade count, the
@@ -52,7 +81,7 @@ def backtest_intraday(bars_by_symbol: Dict[str, pd.DataFrame],
     the trade blotter. Net daily returns equal-weight the universe (no-trade
     days are flat), so idle capital is reflected honestly.
     """
-    rt_cost = round_trip_cost_rate(spread_bps, brokerage_rate)
+    rt_cost = round_trip_cost_rate(spread_bps, brokerage_rate, segment)
     active_syms = [s for s, b in bars_by_symbol.items() if b is not None and not b.empty]
     n_syms = max(1, len(active_syms))
     trades = []
@@ -68,6 +97,7 @@ def backtest_intraday(bars_by_symbol: Dict[str, pd.DataFrame],
             orv = opening_range_volume(bars, range_minutes=range_minutes)
             norm = orv.rolling(rvol_lookback, min_periods=max(3, rvol_lookback // 2)).median().shift(1)
             rvol = orv / norm          # today's opening volume vs the name's trailing norm
+        atr_full = atr_series(bars, atr_window) if (sl_mult > 0 or tp_mult > 0) else None
         ist = bars.index.tz_convert(IST)
         day = pd.Series(ist.date, index=bars.index)
         for d, idxs in day.groupby(day).groups.items():
@@ -87,9 +117,14 @@ def backtest_intraday(bars_by_symbol: Dict[str, pd.DataFrame],
             if loc + 1 >= len(db):           # breakout on the last bar -> no fill
                 continue
             entry = float(db["Open"].iloc[loc + 1])
-            exit_ = float(db["Close"].iloc[-1])
             if entry <= 0:
                 continue
+            if atr_full is not None:
+                atr_day = atr_full.reindex(db.index)
+                atr_e = float(atr_day.iloc[loc]) if pd.notna(atr_day.iloc[loc]) else 0.0
+                exit_ = _simulate_exit(db, loc + 1, entry, direction, atr_e, sl_mult, tp_mult)
+            else:
+                exit_ = float(db["Close"].iloc[-1])
             gross = direction * (exit_ / entry - 1.0)
             net = gross - rt_cost
             trades.append({"symbol": sym, "date": str(d), "direction": int(direction),
@@ -118,6 +153,9 @@ def backtest_intraday(bars_by_symbol: Dict[str, pd.DataFrame],
         "window": (str(days[0]), str(days[-1])),
         "round_trip_cost_bps": rt_cost * 1e4,
         "rvol_min": rvol_min,
+        "sl_mult": sl_mult,
+        "tp_mult": tp_mult,
+        "segment": segment.value,
         "net_sharpe": net_stats.get("sharpe"),
         "gross_sharpe": gross_stats.get("sharpe"),
         "net_cagr": net_stats.get("cagr"),
@@ -129,5 +167,6 @@ def backtest_intraday(bars_by_symbol: Dict[str, pd.DataFrame],
         "avg_net_trade": float(tdf["net"].mean()),
         "cost_drag_per_trade": float((tdf["gross"] - tdf["net"]).mean()),
         "equity": equity,
+        "net_daily": net_dr,
         "trades": tdf,
     }

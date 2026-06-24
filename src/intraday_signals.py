@@ -135,3 +135,21 @@ def intraday_momentum(bars: pd.DataFrame, range_minutes: int = 60,
         sig.iloc[-1] = 0.0                # intraday square-off
         out.loc[db.index] = sig.values
     return out
+
+
+
+def atr_series(bars: pd.DataFrame, window: int = 14) -> pd.Series:
+    """Average True Range over `window` bars (simple-mean variant), in price units.
+
+    True range uses the prior bar's close; the value at bar t uses only bars up
+    to t (causal), so it can size a stop/target at entry without look-ahead.
+    """
+    if bars is None or bars.empty:
+        return pd.Series(dtype=float, index=getattr(bars, "index", None))
+    high = bars["High"].astype(float)
+    low = bars["Low"].astype(float)
+    prev_close = bars["Close"].astype(float).shift(1)
+    tr = pd.concat([(high - low).abs(),
+                    (high - prev_close).abs(),
+                    (low - prev_close).abs()], axis=1).max(axis=1)
+    return tr.rolling(window, min_periods=max(2, window // 2)).mean()

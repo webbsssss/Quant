@@ -21,6 +21,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from src.execution_costs import Segment  # noqa: E402
 from src.intraday_backtest import backtest_intraday  # noqa: E402
 from src.intraday_data import fetch_intraday  # noqa: E402
 from src.intraday_signals import intraday_momentum, opening_range_breakout  # noqa: E402
@@ -40,6 +41,12 @@ def main():
     ap.add_argument("--rvol-min", type=float, default=0.0,
                     help="trade only names whose opening relative volume >= this "
                          "(stocks-in-play filter; 0 = off)")
+    ap.add_argument("--sl-mult", type=float, default=0.0, help="ATR stop multiple (0 = EOD exit)")
+    ap.add_argument("--tp-mult", type=float, default=0.0, help="ATR target multiple (0 = none)")
+    ap.add_argument("--atr-window", type=int, default=14)
+    ap.add_argument("--segment", default="intraday",
+                    choices=["intraday", "futures", "delivery"],
+                    help="cost segment (futures = lower charges, index-futures-like)")
     ap.add_argument("--allow-short", action="store_true")
     ap.add_argument("--no-refresh", action="store_true", help="use cached bars only (no network)")
     args = ap.parse_args()
@@ -55,10 +62,14 @@ def main():
         return
 
     signal_fn = opening_range_breakout if args.signal == "orb" else intraday_momentum
+    seg = {"intraday": Segment.INTRADAY, "futures": Segment.FUTURES,
+           "delivery": Segment.DELIVERY}[args.segment]
     res = backtest_intraday(bars, signal_fn=signal_fn, range_minutes=args.range_minutes,
                             long_only=not args.allow_short, spread_bps=args.spread_bps,
-                            rvol_min=args.rvol_min)
-    print(f"signal={args.signal}   rvol_min={args.rvol_min}")
+                            rvol_min=args.rvol_min, sl_mult=args.sl_mult, tp_mult=args.tp_mult,
+                            atr_window=args.atr_window, segment=seg)
+    print(f"signal={args.signal}  rvol_min={args.rvol_min}  sl={args.sl_mult} tp={args.tp_mult}  "
+          f"segment={args.segment}")
     print(f"Symbols with data: {res.get('n_symbols')}   trades: {res.get('n_trades')}")
     if res.get("n_trades", 0) == 0:
         print("No breakout trades in the window.")
@@ -67,7 +78,7 @@ def main():
     w = res["window"]
     print(f"Window: {w[0]} -> {w[1]}  ({res['n_days']} trading days)")
     print(f"Round-trip cost: {res['round_trip_cost_bps']:.1f} bps/trade   "
-          f"(spread {args.spread_bps:.0f} bps + intraday charges)")
+          f"(spread {args.spread_bps:.0f} bps + {args.segment} charges)")
     print()
     print(f"{'metric':18}{'GROSS':>10}{'NET':>10}")
     print(f"{'Sharpe (ann)':18}{res['gross_sharpe']:>10.2f}{res['net_sharpe']:>10.2f}")

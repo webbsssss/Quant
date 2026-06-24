@@ -179,6 +179,17 @@ cost (net Sharpe -3.78). Intraday momentum showed no per-stock edge here. The
 honest conclusion stands: the cost hurdle is the binding constraint, and no
 intraday edge has been demonstrated net of costs.
 
+Going further (research, not live): ATR-based stop/target exits, a lower-cost
+index proxy (NIFTYBEES with futures-segment charges, ~13 bps vs ~22 bps
+round-trip), and a walk-forward + DSR/PBO harness (`tools/intraday_walkforward.py`)
+were added. None changed the verdict on free 15m data - the best in-sample
+config had a near-zero Deflated Sharpe (~0%), and the walk-forward out-of-sample
+net Sharpe was negative (about -5 to -7) for both the equity basket and the
+index proxy. Lower futures costs narrowed the gap, but the gross edge
+(0-5 bps/trade) never cleared even the reduced cost. The rigorous conclusion:
+no intraday edge is demonstrable net of costs on the available free data, and a
+genuine verdict needs a longer, paid-data, survivorship-clean intraday series.
+
 ---
 
 ## 5b. Portfolio construction & robustness (Track B)
