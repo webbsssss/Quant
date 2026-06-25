@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from .factor_ic import _forward_return
+from .financial_ml import bet_size_from_prob
 from .triple_barrier import daily_vol, triple_barrier_outcome
 
 
@@ -58,7 +59,7 @@ def build_meta_dataset(close: pd.DataFrame, rebal_dates: Sequence[pd.Timestamp],
                        feature_fn: Optional[Callable] = None, top_quantile: float = 0.2,
                        horizon_days: int = 21, min_names: int = 10,
                        labeling: str = "horizon", pt_mult: float = 2.0,
-                       sl_mult: float = 2.0, vol_span: int = 20):
+                       sl_mult: float = 2.0, vol_span: int = 20, return_spans: bool = False):
     """Build (X, y, dates) for the primary signal's longs.
 
     For each rebalance the top-`top_quantile` names by `score_fn` are the bets;
@@ -70,7 +71,7 @@ def build_meta_dataset(close: pd.DataFrame, rebal_dates: Sequence[pd.Timestamp],
     (X DataFrame, y Series of 0/1, dates Series of the rebalance date per row).
     """
     feature_fn = feature_fn or (lambda asof: price_features(close, asof))
-    rows_x, ys, dts = [], [], []
+    rows_x, ys, dts, t1s = [], [], [], []
     vol_cache: dict = {}
     for t in rebal_dates:
         t = pd.Timestamp(t)
@@ -100,22 +101,30 @@ def build_meta_dataset(close: pd.DataFrame, rebal_dates: Sequence[pd.Timestamp],
                 rows_x.append(feats.loc[s])
                 ys.append(out["label"])
                 dts.append(t)
+                t1s.append(pd.Timestamp(out["t_touch"]))
         else:
             fwd = _forward_return(close, t, horizon_days).dropna()
+            pos_t = close.index.get_loc(t)
+            t1 = close.index[min(pos_t + horizon_days, len(close.index) - 1)]
             for s in cand.intersection(fwd.index):
                 rows_x.append(feats.loc[s])
                 ys.append(1 if fwd[s] > 0 else 0)
                 dts.append(t)
+                t1s.append(t1)
     if not rows_x:
-        return pd.DataFrame(), pd.Series(dtype=int), pd.Series(dtype="datetime64[ns]")
+        empty = (pd.DataFrame(), pd.Series(dtype=int), pd.Series(dtype="datetime64[ns]"))
+        return (*empty, pd.Series(dtype="datetime64[ns]")) if return_spans else empty
     X = pd.DataFrame(rows_x).reset_index(drop=True)
     y = pd.Series(ys, dtype=int)
     dates = pd.Series(dts)
+    if return_spans:
+        return X, y, dates, pd.Series(t1s)
     return X, y, dates
 
 
 def walk_forward_meta(X: pd.DataFrame, y: pd.Series, dates: pd.Series, n_folds: int = 5,
-                      embargo: int = 1, model_fn: Optional[Callable] = None) -> MetaResult:
+                      embargo: int = 1, model_fn: Optional[Callable] = None,
+                      sample_weight: Optional[np.ndarray] = None) -> MetaResult:
     """Expanding-window walk-forward classification, by rebalance-date folds.
 
     For each test fold the model trains only on earlier dates, with the last
@@ -144,7 +153,11 @@ def walk_forward_meta(X: pd.DataFrame, y: pd.Series, dates: pd.Series, n_folds: 
         if tr.sum() < 20 or te.sum() < 1 or y[tr].nunique() < 2:
             continue
         mdl = model_fn() if model_fn else LogisticRegression(max_iter=500)
-        mdl.fit(X[tr].values, y[tr].values)
+        sw = sample_weight[np.where(tr)[0]] if sample_weight is not None else None
+        try:
+            mdl.fit(X[tr].values, y[tr].values, sample_weight=sw)
+        except TypeError:
+            mdl.fit(X[tr].values, y[tr].values)
         proba.iloc[np.where(te)[0]] = mdl.predict_proba(X[te].values)[:, 1]
         used += 1
 
@@ -170,6 +183,9 @@ def apply_meta_sizing(weights: pd.Series, proba: pd.Series, mode: str = "scale",
     gross = float(w[w > 0].sum())
     if mode == "filter":
         w = w.where(p >= threshold, 0.0)
+    elif mode == "bet_size":
+        fill = float(p.mean()) if p.notna().any() else 0.5
+        w = w * bet_size_from_prob(p.fillna(fill).clip(0.5, 1.0))
     else:
         fill = float(p.mean()) if p.notna().any() else 1.0
         w = w * p.fillna(fill)
