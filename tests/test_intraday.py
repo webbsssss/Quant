@@ -14,7 +14,12 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from src.execution_costs import Segment
-from src.intraday_backtest import _simulate_exit, backtest_intraday, round_trip_cost_rate
+from src.intraday_backtest import (
+    _simulate_exit,
+    backtest_intraday,
+    backtest_intraday_positions,
+    round_trip_cost_rate,
+)
 from src.intraday_data import (
     INTERVAL_MAX_DAYS,
     fetch_intraday,
@@ -23,9 +28,12 @@ from src.intraday_data import (
 )
 from src.intraday_signals import (
     atr_series,
+    ema_crossover,
     intraday_momentum,
     opening_range_breakout,
     opening_range_volume,
+    vwap,
+    vwap_reversion,
 )
 
 
@@ -178,3 +186,41 @@ def test_futures_cost_below_intraday():
     fut = round_trip_cost_rate(2.0, 0.0003, Segment.FUTURES)
     intr = round_trip_cost_rate(2.0, 0.0003, Segment.INTRADAY)
     assert 0 < fut < intr      # futures STT (sell-side) is lower than intraday STT
+
+
+def test_vwap_constant_price_equals_price():
+    idx = pd.date_range("2026-06-22 09:15", periods=6, freq="15min", tz="Asia/Kolkata")
+    df = pd.DataFrame({"Open": [100.] * 6, "High": [100.] * 6, "Low": [100.] * 6,
+                       "Close": [100.] * 6, "Volume": [1e5] * 6}, index=idx)
+    v = vwap(df)
+    assert (abs(v - 100.0) < 1e-9).all()
+
+
+def test_vwap_reversion_range_and_eod_flat():
+    bars = _day_bars("2026-06-22", [100, 98, 96, 97, 99, 100, 100, 100])  # dip then revert
+    s = vwap_reversion(bars, k=1.0, long_only=True)
+    assert set(pd.unique(s)) <= {0.0, 1.0}      # long-only -> {0, 1}
+    assert s.iloc[-1] == 0.0                     # intraday square-off
+
+
+def test_ema_crossover_long_on_uptrend():
+    closes = [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111]
+    idx = pd.date_range("2026-06-22 09:15", periods=len(closes), freq="15min", tz="Asia/Kolkata")
+    df = pd.DataFrame({"Open": closes, "High": [c + 0.2 for c in closes],
+                       "Low": [c - 0.2 for c in closes], "Close": closes,
+                       "Volume": [1e5] * len(closes)}, index=idx)
+    s = ema_crossover(df, fast=3, slow=6, long_only=True)
+    assert (s == 1.0).any()       # uptrend -> long bias appears
+    assert s.iloc[-1] == 0.0      # intraday square-off
+
+
+def test_position_backtester_cost_drag():
+    closes = [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111]
+    idx = pd.date_range("2026-06-22 09:15", periods=len(closes), freq="15min", tz="Asia/Kolkata")
+    df = pd.DataFrame({"Open": closes, "High": [c + 0.2 for c in closes],
+                       "Low": [c - 0.2 for c in closes], "Close": closes,
+                       "Volume": [1e5] * len(closes)}, index=idx)
+    res = backtest_intraday_positions({"AAA": df}, ema_crossover, fast=3, slow=6)
+    assert res["round_trip_cost_bps"] > 0
+    assert res["n_transitions"] >= 1
+    assert res["gross_cagr"] >= res["net_cagr"]   # costs never help

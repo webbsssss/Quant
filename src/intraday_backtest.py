@@ -170,3 +170,67 @@ def backtest_intraday(bars_by_symbol: Dict[str, pd.DataFrame],
         "net_daily": net_dr,
         "trades": tdf,
     }
+
+
+
+def backtest_intraday_positions(bars_by_symbol: Dict[str, pd.DataFrame],
+                                signal_fn: Callable, *, spread_bps: float = 10.0,
+                                brokerage_rate: float = 0.0003,
+                                segment: Segment = Segment.INTRADAY,
+                                rf_annual: float = 0.065, **signal_kwargs) -> dict:
+    """Continuous-position intraday backtest for signals that change within the
+    day (EMA crossover, VWAP reversion).
+
+    The position decided at each bar's close is held over the NEXT bar (shifted,
+    so no look-ahead); only within-day bar returns count (overnight gaps are
+    excluded); a one-side cost is charged on every change in position size.
+    Per-symbol daily net returns are equal-weighted into the portfolio, with the
+    GROSS series tracked so the cost drag stays visible.
+    """
+    one_side = round_trip_cost_rate(spread_bps, brokerage_rate, segment) / 2.0
+    active = [s for s, b in bars_by_symbol.items() if b is not None and not b.empty]
+    n = max(1, len(active))
+    net_by_day: Dict = {}
+    gross_by_day: Dict = {}
+    all_days = set()
+    n_trans = 0
+
+    for sym in active:
+        bars = bars_by_symbol[sym]
+        s = signal_fn(bars, **signal_kwargs).reindex(bars.index).fillna(0.0)
+        pos = s.shift(1).fillna(0.0)
+        dser = pd.Series(bars.index.tz_convert(IST).date, index=bars.index)
+        ret = bars["Close"].pct_change().fillna(0.0)
+        ret[dser.ne(dser.shift(1)).values] = 0.0          # exclude overnight gaps
+        dpos = pos.diff().abs().fillna(pos.abs())
+        gross = pos * ret
+        net = gross - dpos * one_side
+        n_trans += int((dpos > 0).sum())
+        for d, idxs in dser.groupby(dser).groups.items():
+            all_days.add(d)
+            gross_by_day[d] = gross_by_day.get(d, 0.0) + float((1.0 + gross.loc[idxs]).prod() - 1.0) / n
+            net_by_day[d] = net_by_day.get(d, 0.0) + float((1.0 + net.loc[idxs]).prod() - 1.0) / n
+
+    if not all_days:
+        return {"n_transitions": 0, "n_symbols": len(active),
+                "note": "no data", "equity": pd.Series(dtype=float)}
+    days = sorted(all_days)
+    idx = pd.to_datetime(days)
+    net_dr = pd.Series([net_by_day.get(d, 0.0) for d in days], index=idx)
+    gross_dr = pd.Series([gross_by_day.get(d, 0.0) for d in days], index=idx)
+    ns = performance_stats(net_dr, rf_annual)
+    gs = performance_stats(gross_dr, rf_annual)
+    return {
+        "n_transitions": n_trans,
+        "n_symbols": len(active),
+        "n_days": len(days),
+        "window": (str(days[0]), str(days[-1])),
+        "round_trip_cost_bps": one_side * 2.0 * 1e4,
+        "net_sharpe": ns.get("sharpe"),
+        "gross_sharpe": gs.get("sharpe"),
+        "net_cagr": ns.get("cagr"),
+        "gross_cagr": gs.get("cagr"),
+        "net_max_drawdown": ns.get("max_drawdown"),
+        "equity": (1.0 + net_dr).cumprod(),
+        "net_daily": net_dr,
+    }

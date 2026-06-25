@@ -22,9 +22,14 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.execution_costs import Segment  # noqa: E402
-from src.intraday_backtest import backtest_intraday  # noqa: E402
+from src.intraday_backtest import backtest_intraday, backtest_intraday_positions  # noqa: E402
 from src.intraday_data import fetch_intraday  # noqa: E402
-from src.intraday_signals import intraday_momentum, opening_range_breakout  # noqa: E402
+from src.intraday_signals import (  # noqa: E402
+    ema_crossover,
+    intraday_momentum,
+    opening_range_breakout,
+    vwap_reversion,
+)
 
 LIQUID = ["RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK",
           "SBIN", "ITC", "LT", "AXISBANK", "BHARTIARTL"]
@@ -37,7 +42,7 @@ def main():
     ap.add_argument("--range-minutes", type=int, default=15)
     ap.add_argument("--lookback-days", type=int, default=None)
     ap.add_argument("--spread-bps", type=float, default=10.0)
-    ap.add_argument("--signal", default="orb", choices=["orb", "momentum"])
+    ap.add_argument("--signal", default="orb", choices=["orb", "momentum", "vwap", "ema"])
     ap.add_argument("--rvol-min", type=float, default=0.0,
                     help="trade only names whose opening relative volume >= this "
                          "(stocks-in-play filter; 0 = off)")
@@ -61,31 +66,41 @@ def main():
               "or try a longer-history interval like 60m.")
         return
 
-    signal_fn = opening_range_breakout if args.signal == "orb" else intraday_momentum
     seg = {"intraday": Segment.INTRADAY, "futures": Segment.FUTURES,
            "delivery": Segment.DELIVERY}[args.segment]
-    res = backtest_intraday(bars, signal_fn=signal_fn, range_minutes=args.range_minutes,
-                            long_only=not args.allow_short, spread_bps=args.spread_bps,
-                            rvol_min=args.rvol_min, sl_mult=args.sl_mult, tp_mult=args.tp_mult,
-                            atr_window=args.atr_window, segment=seg)
-    print(f"signal={args.signal}  rvol_min={args.rvol_min}  sl={args.sl_mult} tp={args.tp_mult}  "
-          f"segment={args.segment}")
-    print(f"Symbols with data: {res.get('n_symbols')}   trades: {res.get('n_trades')}")
-    if res.get("n_trades", 0) == 0:
-        print("No breakout trades in the window.")
+    sig_map = {"orb": opening_range_breakout, "momentum": intraday_momentum,
+               "vwap": vwap_reversion, "ema": ema_crossover}
+    signal_fn = sig_map[args.signal]
+    pos_mode = args.signal in ("vwap", "ema")        # signals that flip intraday
+
+    if pos_mode:
+        res = backtest_intraday_positions(bars, signal_fn, spread_bps=args.spread_bps,
+                                          segment=seg, long_only=not args.allow_short)
+    else:
+        res = backtest_intraday(bars, signal_fn=signal_fn, range_minutes=args.range_minutes,
+                                long_only=not args.allow_short, spread_bps=args.spread_bps,
+                                rvol_min=args.rvol_min, sl_mult=args.sl_mult, tp_mult=args.tp_mult,
+                                atr_window=args.atr_window, segment=seg)
+
+    count = res.get("n_trades", res.get("n_transitions", 0))
+    print(f"signal={args.signal}  segment={args.segment}  "
+          f"{'transitions' if pos_mode else 'trades'}={count}")
+    if count == 0:
+        print("No trades/signals in the window.")
         return
 
     w = res["window"]
     print(f"Window: {w[0]} -> {w[1]}  ({res['n_days']} trading days)")
-    print(f"Round-trip cost: {res['round_trip_cost_bps']:.1f} bps/trade   "
+    print(f"Round-trip cost: {res['round_trip_cost_bps']:.1f} bps   "
           f"(spread {args.spread_bps:.0f} bps + {args.segment} charges)")
     print()
     print(f"{'metric':18}{'GROSS':>10}{'NET':>10}")
     print(f"{'Sharpe (ann)':18}{res['gross_sharpe']:>10.2f}{res['net_sharpe']:>10.2f}")
     print(f"{'CAGR':18}{res['gross_cagr'] * 100:>9.1f}%{res['net_cagr'] * 100:>9.1f}%")
-    print(f"{'Win rate':18}{res['win_rate_gross'] * 100:>9.1f}%{res['win_rate_net'] * 100:>9.1f}%")
-    print(f"{'Avg trade (bps)':18}{res['avg_gross_trade'] * 1e4:>10.1f}"
-          f"{res['avg_net_trade'] * 1e4:>10.1f}")
+    if "win_rate_gross" in res:
+        print(f"{'Win rate':18}{res['win_rate_gross'] * 100:>9.1f}%{res['win_rate_net'] * 100:>9.1f}%")
+        print(f"{'Avg trade (bps)':18}{res['avg_gross_trade'] * 1e4:>10.1f}"
+              f"{res['avg_net_trade'] * 1e4:>10.1f}")
     print(f"{'Net max drawdown':18}{'':>10}{res['net_max_drawdown'] * 100:>9.1f}%")
     print()
     print("HONEST READ: research only. Short free-data window, no walk-forward, no "

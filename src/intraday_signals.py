@@ -153,3 +153,85 @@ def atr_series(bars: pd.DataFrame, window: int = 14) -> pd.Series:
                     (high - prev_close).abs(),
                     (low - prev_close).abs()], axis=1).max(axis=1)
     return tr.rolling(window, min_periods=max(2, window // 2)).mean()
+
+
+
+def vwap(bars: pd.DataFrame) -> pd.Series:
+    """Intraday VWAP, reset each trading day (cumulative typical-price x volume)."""
+    if bars is None or bars.empty:
+        return pd.Series(dtype=float, index=getattr(bars, "index", None))
+    ist = bars.index.tz_convert(IST)
+    day = pd.Series(ist.date, index=bars.index)
+    tp = (bars["High"] + bars["Low"] + bars["Close"]) / 3.0
+    pv = tp * bars["Volume"]
+    out = pd.Series(index=bars.index, dtype=float)
+    for _, idxs in day.groupby(day).groups.items():
+        cpv = pv.loc[idxs].cumsum()
+        cv = bars["Volume"].loc[idxs].cumsum().replace(0.0, np.nan)
+        out.loc[idxs] = (cpv / cv).values
+    return out
+
+
+def vwap_reversion(bars: pd.DataFrame, range_minutes: int = 15,
+                   long_only: bool = True, k: float = 2.0) -> pd.Series:
+    """VWAP mean-reversion: go long when price is k intraday-sigma below VWAP and
+    hold until it reverts to VWAP (mirror short if not long_only); flat otherwise
+    and at the close. Per-bar position decided at each bar's close (the backtester
+    shifts by one, so no look-ahead). ``range_minutes`` is accepted only for a
+    uniform signal interface and is unused.
+    """
+    if bars is None or bars.empty:
+        return pd.Series(dtype=float, index=getattr(bars, "index", None))
+    if not isinstance(bars.index, pd.DatetimeIndex) or bars.index.tz is None:
+        raise ValueError("bars must have a timezone-aware DatetimeIndex")
+    vw = vwap(bars)
+    ist = bars.index.tz_convert(IST)
+    day = pd.Series(ist.date, index=bars.index)
+    out = pd.Series(0.0, index=bars.index)
+    for _, idxs in day.groupby(day).groups.items():
+        db = bars.loc[idxs]
+        v = vw.loc[idxs].to_numpy()
+        close = db["Close"].to_numpy()
+        sigma = (db["Close"] - vw.loc[idxs]).expanding(min_periods=3).std().to_numpy()
+        pos, vals = 0, []
+        for i in range(len(db)):
+            s_i = sigma[i]
+            if s_i == s_i and s_i > 0:           # not NaN, positive
+                if pos == 0:
+                    if close[i] < v[i] - k * s_i:
+                        pos = 1
+                    elif (not long_only) and close[i] > v[i] + k * s_i:
+                        pos = -1
+                elif pos == 1 and close[i] >= v[i]:
+                    pos = 0
+                elif pos == -1 and close[i] <= v[i]:
+                    pos = 0
+            vals.append(float(pos))
+        sig = pd.Series(vals, index=db.index)
+        sig.iloc[-1] = 0.0                       # intraday square-off
+        out.loc[db.index] = sig.values
+    return out
+
+
+def ema_crossover(bars: pd.DataFrame, range_minutes: int = 15,
+                  long_only: bool = True, fast: int = 9, slow: int = 20) -> pd.Series:
+    """EMA crossover trend bias (default 9/20): long while the fast EMA is above
+    the slow EMA (mirror short if not long_only), flat otherwise and at the close.
+    EMAs are causal; the per-bar position is decided at each bar's close.
+    ``range_minutes`` is accepted only for a uniform signal interface and unused.
+    """
+    if bars is None or bars.empty:
+        return pd.Series(dtype=float, index=getattr(bars, "index", None))
+    if not isinstance(bars.index, pd.DatetimeIndex) or bars.index.tz is None:
+        raise ValueError("bars must have a timezone-aware DatetimeIndex")
+    ef = bars["Close"].ewm(span=fast, adjust=False).mean()
+    es = bars["Close"].ewm(span=slow, adjust=False).mean()
+    s = pd.Series(0.0, index=bars.index)
+    s[ef > es] = 1.0
+    if not long_only:
+        s[ef < es] = -1.0
+    ist = bars.index.tz_convert(IST)
+    day = pd.Series(ist.date, index=bars.index)
+    for _, idxs in day.groupby(day).groups.items():
+        s.loc[bars.loc[idxs].index[-1]] = 0.0    # intraday square-off
+    return s

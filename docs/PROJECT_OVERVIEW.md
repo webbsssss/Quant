@@ -190,6 +190,16 @@ index proxy. Lower futures costs narrowed the gap, but the gross edge
 no intraday edge is demonstrable net of costs on the available free data, and a
 genuine verdict needs a longer, paid-data, survivorship-clean intraday series.
 
+The most-promoted retail setups were then tested directly: a VWAP mean-reversion
+and a 9/20 EMA crossover, via a continuous-position backtester that handles
+intraday flips and charges a cost on every position change. Both lose net of
+costs on the free 15m sample - VWAP reversion has no edge even gross (net Sharpe
+~-10), and the EMA crossover has a small GROSS trend bias (Sharpe ~0.5) that is
+annihilated by ~1,000 position changes x ~22 bps (net Sharpe ~-5.3, CAGR ~-33%).
+Together with ORB and intraday momentum, four of the most popular intraday
+strategies have now been tested honestly, and all are net-negative. The pattern
+is consistent: the more a signal trades, the more the cost wall dominates.
+
 ---
 
 ## 5b. Portfolio construction & robustness (Track B)
