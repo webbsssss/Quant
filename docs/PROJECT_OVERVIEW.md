@@ -200,6 +200,20 @@ Together with ORB and intraday momentum, four of the most popular intraday
 strategies have now been tested honestly, and all are net-negative. The pattern
 is consistent: the more a signal trades, the more the cost wall dominates.
 
+A final R&D probe tested the most defensible accessible candidate: market-neutral
+intraday statistical arbitrage (pairs), in src/intraday_pairs.py. The most
+correlated same-sector pairs (for example TCS/INFY) were traded on a spread
+z-score mean-reversion rule with a two-leg cost. This was the only intraday
+approach to show a strong GROSS edge (Sharpe about 2.1 at a 2-sigma entry), but
+two findings sink it. First, the gross edge is threshold-fragile: moving the
+entry from 2 to 3 sigma flips the gross Sharpe to about -3, the signature of
+fitting a 57-day sample rather than a real effect. Second, the two-leg cost
+(both legs trade on every spread change) drives the net Sharpe deeply negative
+(about -15). The honest reading is that relative-value mean-reversion is where
+intraday alpha actually lives, but capturing it needs near-zero institutional /
+co-located costs and far more data than a free 15-minute feed provides - it is
+not a retail edge.
+
 ---
 
 ## 5b. Portfolio construction & robustness (Track B)
