@@ -1475,18 +1475,6 @@ def run_live_trade(universe_label="extended", broker="paper", execute=False,
                     logger.warning(f"  {r['symbol']:<12} intended {r['intended_qty']:>7} "
                                    f"actual {r['actual_qty']:>7} drift {r['drift_qty']:>+7} "
                                    f"(Rs {r['drift_value']:,.0f})")
-        if report.reconciliation is not None:
-            rec = report.reconciliation
-            if rec["matched"]:
-                logger.info("Reconciliation: broker positions match the target.")
-            else:
-                logger.warning(f"Reconciliation: {rec['n_mismatched']} name(s) off target "
-                               f"(total drift Rs {rec['total_abs_drift_value']:,.0f}):")
-                mismatches = [x for x in rec["rows"] if x["drift_qty"] != 0]
-                for r in mismatches[:10]:
-                    logger.warning(f"  {r['symbol']:<12} intended {r['intended_qty']:>7} "
-                                   f"actual {r['actual_qty']:>7} drift {r['drift_qty']:>+7} "
-                                   f"(Rs {r['drift_value']:,.0f})")
 
     if paper is not None and not cfg.dry_run and report.placed:
         _save_paper(paper, live_dir)
