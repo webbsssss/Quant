@@ -2157,7 +2157,7 @@ def main():
     parser.add_argument("--broker", type=str, default="paper", choices=["paper", "zerodha", "dhan"], help="Execution broker (paper simulates; zerodha/dhan are real and gated)")
     parser.add_argument("--execute", action="store_true", help="Actually place orders (default is dry-run planning only)")
     parser.add_argument("--i-understand-live", action="store_true", help="Required acknowledgement to route REAL orders via a live broker")
-    parser.add_argument("--trade-universe", type=str, default="extended", choices=["extended", "midsmall"], help="Which strategy's targets to trade")
+    parser.add_argument("--trade-universe", type=str, default=None, choices=["extended", "midsmall"], help="Which strategy's targets to trade (defaults to --live-universe when not set)")
     parser.add_argument("--max-holdings", type=int, default=None, help="Cap the LIVE/paper book to the top-N names by score (low-capital concentrated variant; default top-8 for midsmall). Does not affect the evidence pack.")
     parser.add_argument("--deposit", type=float, default=None, help="Record a capital deposit (INR) into the account ledger")
     parser.add_argument("--withdraw", type=float, default=None, help="Record a manual withdrawal (INR) you performed in the broker app")
@@ -2197,6 +2197,12 @@ def main():
 
     # Resolve symbols list
     symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
+
+    # The live-trade and treasury steps operate on a single account/ledger, so
+    # let --live-universe drive them unless --trade-universe explicitly overrides
+    # it. Without this, `--live-trade --live-universe midsmall` silently fell back
+    # to the 'extended' book (different targets, capital, and data dir).
+    trade_universe = args.trade_universe or args.live_universe
 
     if not (args.collect_data or args.process_features or args.train_models
             or args.backtest or args.walk_forward or args.benchmark or args.cross_sectional
@@ -2339,13 +2345,13 @@ def main():
 
     # STEP 5h: Treasury (deposit / withdraw / profit report)
     if args.deposit or args.withdraw or args.profit_report:
-        run_treasury(universe_label=args.trade_universe, broker=args.broker,
+        run_treasury(universe_label=trade_universe, broker=args.broker,
                      deposit=args.deposit, withdraw=args.withdraw,
                      report_flag=args.profit_report)
 
     # STEP 5i: Live trade cycle (paper default; real broker gated)
     if args.live_trade:
-        run_live_trade(universe_label=args.trade_universe, broker=args.broker,
+        run_live_trade(universe_label=trade_universe, broker=args.broker,
                        execute=args.execute, allow_live=args.i_understand_live,
                        max_holdings=args.max_holdings)
 
