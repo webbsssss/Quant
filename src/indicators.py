@@ -16,7 +16,6 @@ systematic strategy deliberately uses only the small, validated factor set
 from __future__ import annotations
 
 import logging
-from typing import Dict, List
 
 import pandas as pd
 
@@ -67,9 +66,9 @@ def compute_overlays(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def compute_oscillators(df: pd.DataFrame) -> Dict[str, pd.DataFrame]:
+def compute_oscillators(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """Sub-panel oscillator studies, grouped for plotting."""
-    out: Dict[str, pd.DataFrame] = {}
+    out: dict[str, pd.DataFrame] = {}
     if not _HAS_TA:
         return out
     close, high, low, vol = df["Close"], df["High"], df["Low"], df.get("Volume")
@@ -105,7 +104,7 @@ def compute_oscillators(df: pd.DataFrame) -> Dict[str, pd.DataFrame]:
     return out
 
 
-def candlestick_patterns(df: pd.DataFrame, lookback: int = 5) -> List[dict]:
+def candlestick_patterns(df: pd.DataFrame, lookback: int = 5) -> list[dict]:
     """Detected candlestick patterns over the last `lookback` bars (via TA-Lib)."""
     if not _HAS_TA:
         return []
@@ -138,7 +137,7 @@ def technical_summary(df: pd.DataFrame) -> dict:
     ov = compute_overlays(df)
     osc = compute_oscillators(df)
     close = float(df["Close"].iloc[-1])
-    sig: Dict[str, str] = {}
+    sig: dict[str, str] = {}
 
     def vote(name, cond_bull, cond_bear):
         sig[name] = "bull" if cond_bull else ("bear" if cond_bear else "neutral")

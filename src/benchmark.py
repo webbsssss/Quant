@@ -23,9 +23,9 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import combinations
-from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -60,11 +60,11 @@ def buy_and_hold_equity(price: pd.Series, initial_capital: float = 1_000_000) ->
 
 
 def equal_weight_equity(
-    price_dict: Dict[str, pd.Series], initial_capital: float = 1_000_000
+    price_dict: dict[str, pd.Series], initial_capital: float = 1_000_000
 ) -> pd.Series:
     """Equity of an equal-weight, buy-and-hold basket rebalanced only at entry."""
     norm_curves = []
-    for sym, px in price_dict.items():
+    for _sym, px in price_dict.items():
         px = px.astype(float).dropna()
         if px.empty:
             continue
@@ -93,10 +93,7 @@ def performance_stats(
     returns = returns.astype(float).dropna()
     n = len(returns)
     if n < 2:
-        return {k: 0.0 for k in (
-            "cagr", "volatility", "sharpe", "sortino",
-            "max_drawdown", "calmar", "positive_day_rate", "n_periods",
-        )}
+        return dict.fromkeys(("cagr", "volatility", "sharpe", "sortino", "max_drawdown", "calmar", "positive_day_rate", "n_periods"), 0.0)
 
     growth = float((1.0 + returns).prod())
     cagr = growth ** (periods_per_year / n) - 1.0 if growth > 0 else -1.0
@@ -169,7 +166,7 @@ def _expected_max_sharpe(sr_trials: Sequence[float]) -> float:
 
 def deflated_sharpe_ratio(
     returns: pd.Series,
-    sr_trials: Optional[Sequence[float]] = None,
+    sr_trials: Sequence[float] | None = None,
     rf_annual: float = 0.065,
     periods_per_year: int = TRADING_DAYS,
 ) -> dict:
@@ -249,7 +246,7 @@ def cscv_pbo(returns_matrix: pd.DataFrame, n_splits: int = 10) -> dict:
     arr = M.values  # T x N
     half = n_splits // 2
 
-    logits: List[float] = []
+    logits: list[float] = []
     for is_idx in combinations(range(n_splits), half):
         is_rows = np.concatenate([blocks[b] for b in is_idx])
         oos_rows = np.concatenate(
@@ -277,7 +274,7 @@ def cscv_pbo(returns_matrix: pd.DataFrame, n_splits: int = 10) -> dict:
 # Report assembly
 # ------------------------------------------------------------------ #
 
-def _markdown_table(df: pd.DataFrame) -> List[str]:
+def _markdown_table(df: pd.DataFrame) -> list[str]:
     """Render a DataFrame (with a named index) as GitHub-flavoured markdown."""
     index_name = df.index.name or ""
     headers = [index_name] + [str(c) for c in df.columns]
@@ -290,10 +287,10 @@ def _markdown_table(df: pd.DataFrame) -> List[str]:
 class BenchmarkReport:
     rf_annual: float = 0.065
     periods_per_year: int = TRADING_DAYS
-    rows: List[dict] = field(default_factory=list)
+    rows: list[dict] = field(default_factory=list)
     dsr: dict = field(default_factory=dict)
     pbo: dict = field(default_factory=dict)
-    curves: Dict[str, pd.Series] = field(default_factory=dict)
+    curves: dict[str, pd.Series] = field(default_factory=dict)
     bootstrap: dict = field(default_factory=dict)
     reality_check: dict = field(default_factory=dict)
 

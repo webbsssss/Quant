@@ -10,7 +10,6 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Dict, List, Optional
 
 import numpy as np
 
@@ -51,10 +50,10 @@ class BrokerCredentials:
     """API credentials for a broker account."""
     api_key: str
     api_secret: str
-    totp_secret: Optional[str] = None  # For Zerodha auto-login
-    client_id: Optional[str] = None    # For Angel One / Dhan client id
-    password: Optional[str] = None       # For login flow
-    access_token: Optional[str] = None  # Pre-generated session token (Zerodha)
+    totp_secret: str | None = None  # For Zerodha auto-login
+    client_id: str | None = None    # For Angel One / Dhan client id
+    password: str | None = None       # For login flow
+    access_token: str | None = None  # Pre-generated session token (Zerodha)
     environment: str = "live"           # "live" or "paper"
 
 @dataclass
@@ -66,18 +65,18 @@ class Order:
     quantity: int = 1
     order_type: OrderType = OrderType.Market
     product_type: ProductType = ProductType.Intraday
-    price: Optional[float] = None        # For limit orders
-    trigger_price: Optional[float] = None  # For SL orders
-    tag: Optional[str] = None            # Strategy identifier
+    price: float | None = None        # For limit orders
+    trigger_price: float | None = None  # For SL orders
+    tag: str | None = None            # Strategy identifier
 
 @dataclass
 class OrderResult:
     """Result of placing an order."""
     success: bool
-    order_id: Optional[str] = None
-    status: Optional[str] = None
-    message: Optional[str] = None
-    timestamp: Optional[datetime] = None
+    order_id: str | None = None
+    status: str | None = None
+    message: str | None = None
+    timestamp: datetime | None = None
 
 @dataclass
 class Position:
@@ -106,7 +105,7 @@ class BrokerProfile:
     display_name: str
     region: str                          # "IN", "US", etc.
     currency: str                      # "INR", "USD"
-    exchanges: List[str] = field(default_factory=list)
+    exchanges: list[str] = field(default_factory=list)
     supports_bracket_order: bool = False
     supports_cover_order: bool = False
     supports_gtt: bool = False
@@ -165,7 +164,7 @@ class BrokerAdapter(ABC):
         self,
         creds: BrokerCredentials,
         token: str,
-    ) -> List[Dict]:
+    ) -> list[dict]:
         """Get all orders (open and completed)."""
         ...
 
@@ -174,7 +173,7 @@ class BrokerAdapter(ABC):
         self,
         creds: BrokerCredentials,
         token: str,
-    ) -> List[Position]:
+    ) -> list[Position]:
         """Get current open positions."""
         ...
 
@@ -183,7 +182,7 @@ class BrokerAdapter(ABC):
         self,
         creds: BrokerCredentials,
         token: str,
-    ) -> List[Dict]:
+    ) -> list[dict]:
         """Get demat holdings."""
         ...
 
@@ -213,7 +212,7 @@ class BrokerAdapter(ABC):
         self,
         creds: BrokerCredentials,
         token: str,
-    ) -> List[OrderResult]:
+    ) -> list[OrderResult]:
         """
         Close all open positions by placing counter-orders.
         Default implementation: override for broker-specific optimization.
@@ -239,7 +238,7 @@ class BrokerAdapter(ABC):
         self,
         creds: BrokerCredentials,
         token: str,
-    ) -> List[OrderResult]:
+    ) -> list[OrderResult]:
         """Cancel all open/pending orders."""
         results = []
         orders = self.get_orders(creds, token)
@@ -284,9 +283,9 @@ class ZerodhaAdapter(BrokerAdapter):
 
         try:
             from kiteconnect import KiteConnect
-        except ImportError:
+        except ImportError as err:
             logger.error("kiteconnect library not installed. Run: pip install kiteconnect")
-            raise ImportError("kiteconnect library required")
+            raise ImportError("kiteconnect library required") from err
 
         self._kite = KiteConnect(api_key=creds.api_key)
         return self._kite
@@ -381,7 +380,7 @@ class ZerodhaAdapter(BrokerAdapter):
         except Exception as e:
             return OrderResult(success=False, order_id=order_id, message=str(e))
 
-    def get_orders(self, creds: BrokerCredentials, token: str) -> List[Dict]:
+    def get_orders(self, creds: BrokerCredentials, token: str) -> list[dict]:
         if creds.environment == "paper":
             return []
 
@@ -389,7 +388,7 @@ class ZerodhaAdapter(BrokerAdapter):
         kite.set_access_token(token)
         return kite.orders()
 
-    def get_positions(self, creds: BrokerCredentials, token: str) -> List[Position]:
+    def get_positions(self, creds: BrokerCredentials, token: str) -> list[Position]:
         if creds.environment == "paper":
             return []
 
@@ -412,7 +411,7 @@ class ZerodhaAdapter(BrokerAdapter):
             ))
         return result
 
-    def get_holdings(self, creds: BrokerCredentials, token: str) -> List[Dict]:
+    def get_holdings(self, creds: BrokerCredentials, token: str) -> list[dict]:
         if creds.environment == "paper":
             return []
 
@@ -485,9 +484,9 @@ class PaperBrokerAdapter(BrokerAdapter):
         )
         self.balance = initial_balance
         self.used_margin = 0.0
-        self.positions: Dict[str, Position] = {}
-        self.orders: List[Dict] = []
-        self.trade_history: List[Dict] = []
+        self.positions: dict[str, Position] = {}
+        self.orders: list[dict] = []
+        self.trade_history: list[dict] = []
         self.order_counter = 0
 
     @property
@@ -600,13 +599,13 @@ class PaperBrokerAdapter(BrokerAdapter):
     def cancel_order(self, creds: BrokerCredentials, token: str, order_id: str) -> OrderResult:
         return OrderResult(success=True, order_id=order_id, status="CANCELLED")
 
-    def get_orders(self, creds: BrokerCredentials, token: str) -> List[Dict]:
+    def get_orders(self, creds: BrokerCredentials, token: str) -> list[dict]:
         return self.orders
 
-    def get_positions(self, creds: BrokerCredentials, token: str) -> List[Position]:
+    def get_positions(self, creds: BrokerCredentials, token: str) -> list[Position]:
         return list(self.positions.values())
 
-    def get_holdings(self, creds: BrokerCredentials, token: str) -> List[Dict]:
+    def get_holdings(self, creds: BrokerCredentials, token: str) -> list[dict]:
         return []
 
     def get_funds(self, creds: BrokerCredentials, token: str) -> Funds:
@@ -620,7 +619,7 @@ class PaperBrokerAdapter(BrokerAdapter):
     def get_ltp(self, creds: BrokerCredentials, token: str, symbol: str, exchange: Exchange = Exchange.NSE) -> float:
         return self._get_price(symbol)
 
-    def get_equity_curve(self) -> List[Dict]:
+    def get_equity_curve(self) -> list[dict]:
         """Return equity curve for analysis."""
         initial = self._profile.default_paper_balance
         current = self.balance + sum(
@@ -631,7 +630,7 @@ class PaperBrokerAdapter(BrokerAdapter):
             {"initial": initial},
         ]
 
-    def get_trade_summary(self) -> Dict:
+    def get_trade_summary(self) -> dict:
         """Return summary of paper trading performance."""
         if not self.trade_history:
             return {"total_trades": 0, "net_pnl": 0.0}
@@ -665,12 +664,12 @@ class DhanScripMaster:
     # Dhan publishes a public scrip master CSV (no auth needed).
     CSV_URL = "https://images.dhan.co/api-data/api-scrip-master-detailed.csv"
 
-    def __init__(self, cache_path: Optional[str] = None):
+    def __init__(self, cache_path: str | None = None):
         if cache_path is None:
             base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
             cache_path = os.path.join(base, "data", "universe", "dhan_scrip_master.csv")
         self.cache_path = cache_path
-        self._map: Optional[Dict[tuple, str]] = None
+        self._map: dict[tuple, str] | None = None
 
     def _load_frame(self):
         import pandas as pd
@@ -693,7 +692,7 @@ class DhanScripMaster:
                 return lower[cand.lower()]
         return None
 
-    def _build_map(self) -> Dict[tuple, str]:
+    def _build_map(self) -> dict[tuple, str]:
         df = self._load_frame()
         sym_col = self._pick(df.columns, "SEM_TRADING_SYMBOL", "TRADING_SYMBOL",
                              "SM_SYMBOL_NAME", "SYMBOL_NAME", "symbol")
@@ -704,7 +703,7 @@ class DhanScripMaster:
         if sym_col is None or sid_col is None:
             raise ValueError("Dhan scrip master is missing symbol/security_id columns")
 
-        out: Dict[tuple, str] = {}
+        out: dict[tuple, str] = {}
         for _, row in df.iterrows():
             sym = str(row[sym_col]).strip().upper()
             sid = str(row[sid_col]).strip()
@@ -718,7 +717,7 @@ class DhanScripMaster:
             out.setdefault((sym, exch_key), sid)
         return out
 
-    def security_id(self, symbol: str, exchange: str = "NSE") -> Optional[str]:
+    def security_id(self, symbol: str, exchange: str = "NSE") -> str | None:
         if self._map is None:
             self._map = self._build_map()
         return self._map.get((symbol.strip().upper(), exchange.strip().upper()))
@@ -736,7 +735,7 @@ class DhanAdapter(BrokerAdapter):
     id and `api_key` holds the access token.
     """
 
-    def __init__(self, scrip_master: Optional[DhanScripMaster] = None):
+    def __init__(self, scrip_master: DhanScripMaster | None = None):
         self._profile = BrokerProfile(
             id="dhan",
             display_name="Dhan",
@@ -759,9 +758,9 @@ class DhanAdapter(BrokerAdapter):
             return self._dhan
         try:
             from dhanhq import DhanContext, dhanhq
-        except ImportError:
+        except ImportError as err:
             logger.error("dhanhq library not installed. Run: pip install dhanhq")
-            raise ImportError("dhanhq library required")
+            raise ImportError("dhanhq library required") from err
         ctx = DhanContext(creds.client_id, creds.api_key)
         self._dhan = dhanhq(ctx)
         return self._dhan
@@ -852,7 +851,7 @@ class DhanAdapter(BrokerAdapter):
         except Exception as e:
             return OrderResult(success=False, order_id=order_id, message=str(e))
 
-    def get_orders(self, creds: BrokerCredentials, token: str) -> List[Dict]:
+    def get_orders(self, creds: BrokerCredentials, token: str) -> list[dict]:
         if creds.environment == "paper":
             return []
         dhan = self._get_client(creds)
@@ -861,7 +860,7 @@ class DhanAdapter(BrokerAdapter):
             return resp.get("data", []) or []
         return resp or []
 
-    def get_positions(self, creds: BrokerCredentials, token: str) -> List[Position]:
+    def get_positions(self, creds: BrokerCredentials, token: str) -> list[Position]:
         if creds.environment == "paper":
             return []
         dhan = self._get_client(creds)
@@ -881,7 +880,7 @@ class DhanAdapter(BrokerAdapter):
             ))
         return result
 
-    def get_holdings(self, creds: BrokerCredentials, token: str) -> List[Dict]:
+    def get_holdings(self, creds: BrokerCredentials, token: str) -> list[dict]:
         if creds.environment == "paper":
             return []
         dhan = self._get_client(creds)
@@ -938,7 +937,7 @@ class DhanAdapter(BrokerAdapter):
 # Factory
 # ------------------------------------------------------------------ #
 
-BROKER_REGISTRY: Dict[str, type[BrokerAdapter]] = {
+BROKER_REGISTRY: dict[str, type[BrokerAdapter]] = {
     "zerodha": ZerodhaAdapter,
     "dhan": DhanAdapter,
     "paper": PaperBrokerAdapter,

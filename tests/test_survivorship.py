@@ -43,7 +43,7 @@ def test_phantom_delistings_decline_and_flatline():
     ph = phantom_delisting_panel(idx, n=6, seed=1)
     assert len(ph) == 6
     finals, firsts = [], []
-    for name, df in ph.items():
+    for _name, df in ph.items():
         assert list(df.columns) == ["Open", "High", "Low", "Close", "Volume"]
         # Flatlines at the end (delisted): last 20 closes identical.
         assert df["Close"].iloc[-20:].nunique() == 1

@@ -4,7 +4,6 @@ Backtesting framework.
 
 import logging
 from datetime import datetime
-from typing import Dict, Optional
 
 import numpy as np
 import pandas as pd
@@ -26,12 +25,12 @@ class BacktestEngine:
         stop_loss_pct: float = 0.03,
         take_profit_pct: float = 0.06,
         # --- Phase 3: pluggable cost / sizing / risk ---
-        cost_model: Optional[MarketImpactModel] = None,
-        sizer: Optional[BaseSizer] = None,
-        risk_overlay: Optional[RiskOverlay] = None,
-        adv_data: Optional[Dict[str, float]] = None,
-        vol_data: Optional[Dict[str, float]] = None,
-        atr_data: Optional[Dict[str, float]] = None,
+        cost_model: MarketImpactModel | None = None,
+        sizer: BaseSizer | None = None,
+        risk_overlay: RiskOverlay | None = None,
+        adv_data: dict[str, float] | None = None,
+        vol_data: dict[str, float] | None = None,
+        atr_data: dict[str, float] | None = None,
     ):
         """
         Initialize backtesting engine.
@@ -316,7 +315,7 @@ class BacktestEngine:
         all_dates = set()
         for df in data_dict.values():
             all_dates.update(df.index)
-        all_dates = sorted(list(all_dates))
+        all_dates = sorted(all_dates)
 
         # Signals are derived from a bar's close (technical indicators and
         # model predictions both read Close[t]). We therefore cannot also

@@ -41,10 +41,16 @@ def _page_numbers(doc):
     p.add_run("Quant Trading System - Evaluation Report     Page ").font.size = Pt(8)
     run = p.add_run()
     run.font.size = Pt(8)
-    f1 = OxmlElement("w:fldChar"); f1.set(qn("w:fldCharType"), "begin")
-    it = OxmlElement("w:instrText"); it.set(qn("xml:space"), "preserve"); it.text = "PAGE"
-    f2 = OxmlElement("w:fldChar"); f2.set(qn("w:fldCharType"), "end")
-    run._r.append(f1); run._r.append(it); run._r.append(f2)
+    f1 = OxmlElement("w:fldChar")
+    f1.set(qn("w:fldCharType"), "begin")
+    it = OxmlElement("w:instrText")
+    it.set(qn("xml:space"), "preserve")
+    it.text = "PAGE"
+    f2 = OxmlElement("w:fldChar")
+    f2.set(qn("w:fldCharType"), "end")
+    run._r.append(f1)
+    run._r.append(it)
+    run._r.append(f2)
 
 
 def para(doc, text, size=10.5, bold=False, italic=False, color=None, after=6, align=None):
@@ -52,7 +58,9 @@ def para(doc, text, size=10.5, bold=False, italic=False, color=None, after=6, al
     if align is not None:
         p.alignment = align
     r = p.add_run(text)
-    r.font.size = Pt(size); r.bold = bold; r.italic = italic
+    r.font.size = Pt(size)
+    r.bold = bold
+    r.italic = italic
     if color is not None:
         r.font.color.rgb = color
     p.paragraph_format.space_after = Pt(after)
@@ -77,7 +85,8 @@ def table(doc, headers, rows):
         c = t.rows[0].cells[i]
         c.text = ""
         run = c.paragraphs[0].add_run(h)
-        run.bold = True; run.font.size = Pt(9)
+        run.bold = True
+        run.font.size = Pt(9)
     for row in rows:
         cells = t.add_row().cells
         for i, v in enumerate(row):

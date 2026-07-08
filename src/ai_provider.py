@@ -18,8 +18,8 @@ import logging
 import os
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ class LLMResponse:
     text: str = ""
     provider: str = ""
     ok: bool = False
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class LLMProvider(ABC):
@@ -43,7 +43,7 @@ class LLMProvider(ABC):
         ...
 
     @abstractmethod
-    def complete(self, prompt: str, system: Optional[str] = None,
+    def complete(self, prompt: str, system: str | None = None,
                  max_tokens: int = 512, timeout: float = 30.0) -> str:
         """Return the model's text completion, or raise on failure."""
         ...
@@ -53,7 +53,7 @@ class GoogleAIProvider(LLMProvider):
     """Google AI Studio (Gemini) via the generateContent REST endpoint."""
     name = "googleai"
 
-    def __init__(self, model: str = "gemini-1.5-flash", api_key: Optional[str] = None):
+    def __init__(self, model: str = "gemini-1.5-flash", api_key: str | None = None):
         self.model = os.environ.get("GOOGLE_STUDIO_MODEL", model)
         self.api_key = (api_key or os.environ.get("GOOGLE_STUDIO_API_KEY")
                         or os.environ.get("GOOGLE_API_KEY"))
@@ -78,7 +78,7 @@ class OpenRouterProvider(LLMProvider):
     """OpenRouter (OpenAI-compatible chat completions)."""
     name = "openrouter"
 
-    def __init__(self, model: str = "google/gemini-flash-1.5", api_key: Optional[str] = None):
+    def __init__(self, model: str = "google/gemini-flash-1.5", api_key: str | None = None):
         self.model = os.environ.get("OPENROUTER_MODEL", model)
         self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY")
 
@@ -104,7 +104,7 @@ class LMStudioProvider(LLMProvider):
     """Local LM Studio / any OpenAI-compatible server (no API key)."""
     name = "lmstudio"
 
-    def __init__(self, base_url: Optional[str] = None, model: str = "local-model"):
+    def __init__(self, base_url: str | None = None, model: str = "local-model"):
         self.base_url = (base_url or os.environ.get("LMSTUDIO_BASE_URL") or "").rstrip("/")
         self.model = os.environ.get("LMSTUDIO_MODEL", model)
 
@@ -128,7 +128,7 @@ class LMStudioProvider(LLMProvider):
 class ProviderOrchestrator:
     """Try providers in order, falling back on failure; retry each briefly."""
 
-    def __init__(self, providers: List[LLMProvider], retries: int = 2, backoff: float = 0.5):
+    def __init__(self, providers: list[LLMProvider], retries: int = 2, backoff: float = 0.5):
         self.providers = providers
         self.retries = max(1, retries)
         self.backoff = backoff
@@ -136,10 +136,10 @@ class ProviderOrchestrator:
     def available(self) -> bool:
         return any(p.available() for p in self.providers)
 
-    def active_providers(self) -> List[str]:
+    def active_providers(self) -> list[str]:
         return [p.name for p in self.providers if p.available()]
 
-    def complete(self, prompt: str, system: Optional[str] = None, max_tokens: int = 512,
+    def complete(self, prompt: str, system: str | None = None, max_tokens: int = 512,
                  timeout: float = 30.0, sleep: Callable[[float], None] = time.sleep) -> LLMResponse:
         """Return the first successful completion across the provider chain."""
         last_err = None
@@ -161,6 +161,6 @@ class ProviderOrchestrator:
         return LLMResponse(ok=False, error=last_err or "no provider configured")
 
     @classmethod
-    def from_env(cls, **kwargs) -> "ProviderOrchestrator":
+    def from_env(cls, **kwargs) -> ProviderOrchestrator:
         """Default chain: Google AI -> OpenRouter -> LM Studio (each key-gated)."""
         return cls([GoogleAIProvider(), OpenRouterProvider(), LMStudioProvider()], **kwargs)

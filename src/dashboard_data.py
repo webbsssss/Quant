@@ -12,25 +12,24 @@ from __future__ import annotations
 
 import json
 import os
-from typing import List, Optional
 
 import pandas as pd
 
 
-def _results_dir(base: Optional[str] = None) -> str:
+def _results_dir(base: str | None = None) -> str:
     base = base or os.path.dirname(os.path.abspath(__file__))
     # src/ -> project root -> data/results
     root = os.path.dirname(base) if os.path.basename(base) == "src" else base
     return os.path.join(root, "data", "results")
 
 
-def _live_dir(universe: str, base: Optional[str] = None) -> str:
+def _live_dir(universe: str, base: str | None = None) -> str:
     base = base or os.path.dirname(os.path.abspath(__file__))
     root = os.path.dirname(base) if os.path.basename(base) == "src" else base
     return os.path.join(root, "data", "live", universe)
 
 
-def load_evidence(universe: str, results_dir: Optional[str] = None) -> Optional[dict]:
+def load_evidence(universe: str, results_dir: str | None = None) -> dict | None:
     """Per-universe evidence summary (KPIs, diagnostics, survivorship, curves)."""
     rd = results_dir or _results_dir()
     path = os.path.join(rd, f"evidence_{universe}.json")
@@ -43,7 +42,7 @@ def load_evidence(universe: str, results_dir: Optional[str] = None) -> Optional[
         return None
 
 
-def equity_frame(evidence: Optional[dict]) -> pd.DataFrame:
+def equity_frame(evidence: dict | None) -> pd.DataFrame:
     """Wide DataFrame (date index, one column per curve) from an evidence dict."""
     if not evidence or "equity_curves" not in evidence:
         return pd.DataFrame()
@@ -55,13 +54,13 @@ def equity_frame(evidence: Optional[dict]) -> pd.DataFrame:
     return pd.DataFrame(cols).sort_index()
 
 
-def performance_table(evidence: Optional[dict]) -> pd.DataFrame:
+def performance_table(evidence: dict | None) -> pd.DataFrame:
     if not evidence or "performance" not in evidence:
         return pd.DataFrame()
     return pd.DataFrame(evidence["performance"])
 
 
-def load_annual_returns(universe: str, results_dir: Optional[str] = None) -> pd.DataFrame:
+def load_annual_returns(universe: str, results_dir: str | None = None) -> pd.DataFrame:
     rd = results_dir or _results_dir()
     path = os.path.join(rd, f"annual_returns_{universe}.csv")
     if not os.path.exists(path):
@@ -74,7 +73,7 @@ def load_annual_returns(universe: str, results_dir: Optional[str] = None) -> pd.
         return pd.DataFrame()
 
 
-def load_survivorship_sweep(results_dir: Optional[str] = None) -> pd.DataFrame:
+def load_survivorship_sweep(results_dir: str | None = None) -> pd.DataFrame:
     rd = results_dir or _results_dir()
     path = os.path.join(rd, "survivorship_sweep.csv")
     if not os.path.exists(path):
@@ -85,7 +84,7 @@ def load_survivorship_sweep(results_dir: Optional[str] = None) -> pd.DataFrame:
         return pd.DataFrame()
 
 
-def load_current_targets(universe: str, base: Optional[str] = None) -> pd.DataFrame:
+def load_current_targets(universe: str, base: str | None = None) -> pd.DataFrame:
     """Latest target weights from the forward signal log (most recent run)."""
     path = os.path.join(_live_dir(universe, base), "signals_log.csv")
     if not os.path.exists(path):
@@ -100,7 +99,7 @@ def load_current_targets(universe: str, base: Optional[str] = None) -> pd.DataFr
         return pd.DataFrame()
 
 
-def load_live_equity(universe: str, base: Optional[str] = None) -> pd.Series:
+def load_live_equity(universe: str, base: str | None = None) -> pd.Series:
     path = os.path.join(_live_dir(universe, base), "equity.csv")
     if not os.path.exists(path):
         return pd.Series(dtype=float)
@@ -113,7 +112,7 @@ def load_live_equity(universe: str, base: Optional[str] = None) -> pd.Series:
         return pd.Series(dtype=float)
 
 
-def load_treasury(universe: str, base: Optional[str] = None) -> dict:
+def load_treasury(universe: str, base: str | None = None) -> dict:
     """Ledger + paper equity summary for the treasury panel."""
     live = _live_dir(universe, base)
     out = {"total_deposited": 0.0, "total_withdrawn": 0.0, "net_invested": 0.0,
@@ -151,7 +150,7 @@ def load_treasury(universe: str, base: Optional[str] = None) -> dict:
     return out
 
 
-def available_universes(results_dir: Optional[str] = None) -> List[str]:
+def available_universes(results_dir: str | None = None) -> list[str]:
     rd = results_dir or _results_dir()
     found = []
     for u in ("midsmall", "extended"):
@@ -160,13 +159,13 @@ def available_universes(results_dir: Optional[str] = None) -> List[str]:
     return found
 
 
-def _stocks_dir(base: Optional[str] = None) -> str:
+def _stocks_dir(base: str | None = None) -> str:
     base = base or os.path.dirname(os.path.abspath(__file__))
     root = os.path.dirname(base) if os.path.basename(base) == "src" else base
     return os.path.join(root, "data", "stocks")
 
 
-def available_symbols(base: Optional[str] = None) -> List[str]:
+def available_symbols(base: str | None = None) -> list[str]:
     """Symbols with cached OHLCV (for the terminal ticker picker)."""
     d = _stocks_dir(base)
     if not os.path.isdir(d):
@@ -174,7 +173,7 @@ def available_symbols(base: Optional[str] = None) -> List[str]:
     return sorted(f[:-4] for f in os.listdir(d) if f.endswith(".csv"))
 
 
-def load_ohlcv(symbol: str, base: Optional[str] = None,
+def load_ohlcv(symbol: str, base: str | None = None,
                lookback_days: int = 504) -> pd.DataFrame:
     """Load a symbol's cached daily OHLCV (tz-naive), trimmed to lookback_days."""
     path = os.path.join(_stocks_dir(base), f"{symbol}.csv")
@@ -206,14 +205,14 @@ def _dhan_creds():
     return (cid, tok) if (cid and tok) else None
 
 
-def _cached_close(symbol: str, base: Optional[str] = None) -> Optional[float]:
+def _cached_close(symbol: str, base: str | None = None) -> float | None:
     df = load_ohlcv(symbol, base=base, lookback_days=2)
     if df.empty or "Close" not in df.columns:
         return None
     return float(df["Close"].iloc[-1])
 
 
-def _quotes_from_dhan(symbols: List[str]) -> dict:
+def _quotes_from_dhan(symbols: list[str]) -> dict:
     """Live LTPs via the Dhan adapter. Empty dict if creds/SDK unavailable."""
     creds = _dhan_creds()
     if not creds:
@@ -234,7 +233,7 @@ def _quotes_from_dhan(symbols: List[str]) -> dict:
         return {}
 
 
-def _quotes_from_yfinance(symbols: List[str]) -> dict:
+def _quotes_from_yfinance(symbols: list[str]) -> dict:
     """Live-ish LTP + previous close via yfinance (no auth). Best-effort."""
     try:
         import yfinance as yf
@@ -254,7 +253,7 @@ def _quotes_from_yfinance(symbols: List[str]) -> dict:
     return out
 
 
-def get_live_quotes(symbols: List[str], base: Optional[str] = None) -> dict:
+def get_live_quotes(symbols: list[str], base: str | None = None) -> dict:
     """Latest quote per symbol: {symbol: {ltp, prev_close, change, pct, source}}.
 
     Tries Dhan (if DHAN_CLIENT_ID / DHAN_ACCESS_TOKEN are set), then yfinance,

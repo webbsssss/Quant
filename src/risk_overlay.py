@@ -8,7 +8,6 @@ import json
 import logging
 import os
 from dataclasses import dataclass, field
-from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +22,7 @@ class RiskContext:
     peak_portfolio_value: float      # high-water mark
     day_start_value: float           # portfolio value at today's open
     cash: float                      # available cash
-    positions: Dict[str, float]      # symbol -> signed position value (INR)
+    positions: dict[str, float]      # symbol -> signed position value (INR)
     symbol: str = ""                 # the symbol we're about to trade
     sector: str = ""                 # sector of the symbol
     proposed_trade_value: float = 0.0  # absolute INR value of proposed trade
@@ -34,7 +33,7 @@ class AllowResult:
     """Result from a risk guard."""
     allowed: bool = True
     reason: str = ""
-    adjusted_weight: Optional[float] = None  # optional override
+    adjusted_weight: float | None = None  # optional override
 
 # ------------------------------------------------------------------ #
 # ------------------------------------------------------------------ #
@@ -58,7 +57,7 @@ class KillSwitch:
     _halt_reason: str = field(default="", repr=False)
     _trade_window: list = field(default_factory=list, repr=False)
 
-    def status(self) -> Dict[str, any]:
+    def status(self) -> dict[str, any]:
         """Return current kill-switch status."""
         return {
             "halted": self._halted,
@@ -132,7 +131,7 @@ class SectorConcentrationLimit:
     Requires a sector map: symbol -> sector name.
     """
     max_sector_weight: float = 0.25
-    sector_map: Dict[str, str] = field(default_factory=dict)
+    sector_map: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self):
         if not self.sector_map:
@@ -194,7 +193,7 @@ class DailyLossCircuitBreaker:
     """
     max_daily_loss_pct: float = 0.02
     _tripped: bool = field(default=False, repr=False)
-    _tripped_day: Optional[object] = field(default=None, repr=False)
+    _tripped_day: object | None = field(default=None, repr=False)
 
     def allow(self, ctx: RiskContext, current_date=None) -> AllowResult:
         # Reset at the start of a new day.
@@ -285,10 +284,10 @@ class RiskOverlay:
     Aggregates multiple risk guards. Call `check(ctx)` to get a
     combined allow/deny decision and an exposure multiplier.
     """
-    kill_switch: Optional[KillSwitch] = None
-    sector_limit: Optional[SectorConcentrationLimit] = None
-    circuit_breaker: Optional[DailyLossCircuitBreaker] = None
-    deleverager: Optional[DrawdownDeleverager] = None
+    kill_switch: KillSwitch | None = None
+    sector_limit: SectorConcentrationLimit | None = None
+    circuit_breaker: DailyLossCircuitBreaker | None = None
+    deleverager: DrawdownDeleverager | None = None
 
     def __post_init__(self):
         if self.kill_switch is None:
@@ -324,7 +323,7 @@ class RiskOverlay:
         r = self.deleverager.allow(ctx)
         return r
 
-    def status(self) -> Dict[str, any]:
+    def status(self) -> dict[str, any]:
         """Return status of all risk guards."""
         return {
             "kill_switch": self.kill_switch.status(),

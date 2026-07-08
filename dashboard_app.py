@@ -17,7 +17,6 @@ from pathlib import Path
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from plotly.subplots import make_subplots
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -35,7 +34,7 @@ from src.dashboard_data import (
     load_treasury,
     performance_table,
 )
-from src.ui_components import header_bar, inject_css, kpi_cards
+from src.ui_components import header_bar, inject_css, kpi_cards, price_chart
 from src.ui_theme import ACCENT, BLUE, GREEN, GREY, RED, style_fig
 
 st.set_page_config(page_title="Quant Research Terminal",
@@ -51,6 +50,21 @@ def _fmt_pct(x, d=2):
         return f"{x*100:.{d}f}%"
     except Exception:
         return "-"
+
+
+def _is_nan(x):
+    """Robust NaN check that also handles None / missing values."""
+    if x is None:
+        return True
+    try:
+        return pd.isna(x)
+    except (TypeError, ValueError):
+        return False
+
+
+def _fmt_or_dash(x, d=2):
+    """Format a percentage, or return '-' when the value is NaN/None."""
+    return "-" if _is_nan(x) else _fmt_pct(x, d)
 
 
 def kpi_row(items):
@@ -78,7 +92,7 @@ def gauge(value, title, good_high=True, lo=0.0, hi=1.0):
         number={"valueformat": ".0%"},
         gauge={"axis": {"range": [lo, hi], "tickformat": ".0%"},
                "bar": {"color": ACCENT}, "steps": steps}))
-    fig.update_layout(height=240, margin=dict(l=20, r=20, t=50, b=10),
+    fig.update_layout(height=240, margin={"l": 20, "r": 20, "t": 50, "b": 10},
                       paper_bgcolor="rgba(0,0,0,0)", font={"color": "#e2e8f0"})
     return fig
 
@@ -122,7 +136,7 @@ header_bar(
         ("Sharpe", f"{strat.get('sharpe', 0):.2f}"),
         ("Max DD", _fmt_pct(strat.get("max_drawdown", 0))),
         ("DSR", _fmt_pct(dsr.get("deflated_sharpe", 0), 0)),
-        ("PBO", _fmt_pct(_pbo_val, 0) if _pbo_val == _pbo_val else "-"),
+        ("PBO", _fmt_or_dash(_pbo_val, 0)),
     ],
 )
 
@@ -141,8 +155,8 @@ with tabs[0]:
         ("Max Drawdown", _fmt_pct(strat.get("max_drawdown", 0)), "Peak-to-trough", "neg"),
         ("Deflated Sharpe", _fmt_pct(dsr.get("deflated_sharpe", 0), 0),
          "Prob. true Sharpe > 0 after adjusting for trials"),
-        ("PBO", _fmt_pct(pbo.get("pbo", float('nan')), 0) if pbo.get("pbo") == pbo.get("pbo") else "-",
-         "Probability of backtest overfitting (lower better)"),
+        ("PBO", _fmt_or_dash(pbo.get("pbo"), 0),
+          "Probability of backtest overfitting (lower better)"),
     ])
     if not eq.empty:
         fig = go.Figure()
@@ -151,8 +165,8 @@ with tabs[0]:
         for col in eq.columns:
             norm = eq[col] / eq[col].dropna().iloc[0]
             fig.add_trace(go.Scatter(x=norm.index, y=norm.values, name=col,
-                                     line=dict(width=2.4 if col == strat_name else 1.4,
-                                               color=palette.get(col, GREY))))
+                                     line={"width": 2.4 if col == strat_name else 1.4,
+                                               "color": palette.get(col, GREY)}))
         style_fig(fig, height=440,
                   title="Growth of Rs 1 (net of costs; benchmarks gross)", log_y=True)
         st.plotly_chart(fig, width="stretch")
@@ -187,7 +201,7 @@ with tabs[1]:
             y=list(annual.columns),
             colorscale="RdYlGn", zmid=0,
             text=(annual.T.values * 100).round(1), texttemplate="%{text}%",
-            colorbar=dict(title="%")))
+            colorbar={"title": "%"}))
         style_fig(fig, height=240, legend=False)
         st.plotly_chart(fig, width="stretch")
 
@@ -208,7 +222,7 @@ with tabs[2]:
                         width="stretch")
     with c2:
         pv = pbo.get("pbo", float("nan"))
-        st.plotly_chart(gauge(pv if pv == pv else 0.0,
+        st.plotly_chart(gauge(0.0 if _is_nan(pv) else pv,
                               "Prob. of Backtest Overfitting (lower better)",
                               good_high=False), width="stretch")
     st.markdown(
@@ -236,7 +250,7 @@ with tabs[3]:
             if col in sweep:
                 fig.add_trace(go.Scatter(x=sweep["haircut_pct"], y=sweep[col] * 100,
                                          name=col.replace("excess_vs_", "vs "),
-                                         line=dict(color=color, width=2.2)))
+                                         line={"color": color, "width": 2.2}))
         fig.add_hline(y=0, line_dash="dash", line_color=RED)
         style_fig(fig, height=380, title="Excess CAGR after annual survivorship haircut")
         fig.update_layout(xaxis_title="Haircut (%/yr)", yaxis_title="Excess CAGR (%)")
@@ -263,7 +277,7 @@ with tabs[4]:
                                    orientation="h", marker_color=ACCENT))
             style_fig(fig, height=420, title=f"{len(targets)} holdings (equal-weight)",
                       legend=False)
-            fig.update_layout(yaxis=dict(autorange="reversed"))
+            fig.update_layout(yaxis={"autorange": "reversed"})
             st.plotly_chart(fig, width="stretch")
     live_eq = load_live_equity(universe)
     if not live_eq.empty and len(live_eq) > 2:
@@ -336,70 +350,8 @@ with tabs[6]:
             oscs = st.multiselect("Oscillators", ["RSI", "MACD", "ADX", "Stochastic"],
                                   default=["RSI", "MACD"])
 
-            n_osc = len(oscs)
-            heights = [0.52, 0.13] + [0.35 / n_osc] * n_osc if n_osc else [0.8, 0.2]
-            titles = [f"{sym} price", "Volume"] + oscs
-            fig = make_subplots(rows=2 + n_osc, cols=1, shared_xaxes=True,
-                                vertical_spacing=0.03, row_heights=heights,
-                                subplot_titles=titles)
-
-            fig.add_trace(go.Candlestick(x=df.index, open=df["Open"], high=df["High"],
-                                         low=df["Low"], close=df["Close"], name=sym,
-                                         increasing_line_color=GREEN, decreasing_line_color=RED),
-                          row=1, col=1)
-            line_map = {"SMA20": ("SMA20", BLUE), "SMA50": ("SMA50", ACCENT),
-                        "SMA200": ("SMA200", "#a855f7"), "EMA21": ("EMA21", "#facc15"),
-                        "Supertrend": ("Supertrend", GREEN), "VWAP": ("VWAP", "#f472b6")}
-            for label, (col, color) in line_map.items():
-                if label in overlays and col in ov and ov[col].notna().any():
-                    fig.add_trace(go.Scatter(x=ov.index, y=ov[col], name=label,
-                                             line=dict(color=color, width=1.2)), row=1, col=1)
-            if "Bollinger" in overlays and "BB_upper" in ov:
-                for col, dash in [("BB_upper", "dot"), ("BB_mid", "dash"), ("BB_lower", "dot")]:
-                    fig.add_trace(go.Scatter(x=ov.index, y=ov[col], name=col,
-                                             line=dict(color=GREY, width=1, dash=dash),
-                                             showlegend=False), row=1, col=1)
-
-            vol_colors = [GREEN if c >= o else RED for c, o in zip(df["Close"], df["Open"])]
-            fig.add_trace(go.Bar(x=df.index, y=df["Volume"], marker_color=vol_colors,
-                                 name="Volume", showlegend=False), row=2, col=1)
-
-            r = 3
-            for o in oscs:
-                if o == "RSI" and "RSI" in osc:
-                    fig.add_trace(go.Scatter(x=osc["RSI"].index, y=osc["RSI"]["RSI14"],
-                                             name="RSI", line=dict(color=BLUE, width=1.2)), row=r, col=1)
-                    fig.add_hline(y=70, line_dash="dot", line_color=RED, row=r, col=1)
-                    fig.add_hline(y=30, line_dash="dot", line_color=GREEN, row=r, col=1)
-                elif o == "MACD" and "MACD" in osc:
-                    m = osc["MACD"]
-                    fig.add_trace(go.Bar(x=m.index, y=m["Hist"], name="Hist",
-                                         marker_color=GREY, showlegend=False), row=r, col=1)
-                    fig.add_trace(go.Scatter(x=m.index, y=m["MACD"], name="MACD",
-                                             line=dict(color=BLUE, width=1.1)), row=r, col=1)
-                    fig.add_trace(go.Scatter(x=m.index, y=m["Signal"], name="Signal",
-                                             line=dict(color=ACCENT, width=1.1)), row=r, col=1)
-                elif o == "ADX" and "ADX" in osc:
-                    a = osc["ADX"]
-                    fig.add_trace(go.Scatter(x=a.index, y=a["ADX"], name="ADX",
-                                             line=dict(color="#facc15", width=1.3)), row=r, col=1)
-                    fig.add_trace(go.Scatter(x=a.index, y=a["+DI"], name="+DI",
-                                             line=dict(color=GREEN, width=1)), row=r, col=1)
-                    fig.add_trace(go.Scatter(x=a.index, y=a["-DI"], name="-DI",
-                                             line=dict(color=RED, width=1)), row=r, col=1)
-                elif o == "Stochastic" and "Stochastic" in osc:
-                    s = osc["Stochastic"]
-                    fig.add_trace(go.Scatter(x=s.index, y=s["%K"], name="%K",
-                                             line=dict(color=BLUE, width=1.1)), row=r, col=1)
-                    fig.add_trace(go.Scatter(x=s.index, y=s["%D"], name="%D",
-                                             line=dict(color=ACCENT, width=1.1)), row=r, col=1)
-                r += 1
-
-            fig.update_layout(height=300 + 220 * (1 + n_osc), template="plotly_dark",
-                              paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                              font={"color": "#e2e8f0"}, margin=dict(l=10, r=10, t=30, b=10),
-                              legend=dict(orientation="h", y=1.02), xaxis_rangeslider_visible=False)
-            fig.update_xaxes(gridcolor="#1e293b"); fig.update_yaxes(gridcolor="#1e293b")
+            fig = price_chart(df, ov, sym, overlays=overlays, osc=osc,
+                              oscillator_names=oscs)
             st.plotly_chart(fig, width="stretch")
 
             col_a, col_b = st.columns(2)

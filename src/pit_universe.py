@@ -22,12 +22,12 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Callable, List, Optional, Set
+from collections.abc import Callable
 
 import pandas as pd
 
 
-def load_membership(path: str) -> Optional[dict]:
+def load_membership(path: str) -> dict | None:
     """Load a snapshot membership file, or None if missing/malformed."""
     if not path or not os.path.exists(path):
         return None
@@ -39,12 +39,12 @@ def load_membership(path: str) -> Optional[dict]:
     return data if isinstance(data, dict) and data.get("snapshots") else None
 
 
-def membership_for_index(index_name: str = "nifty_50", data_dir: str = "data") -> Optional[dict]:
+def membership_for_index(index_name: str = "nifty_50", data_dir: str = "data") -> dict | None:
     """Convenience loader for data/universe/<index_name>_history.json."""
     return load_membership(os.path.join(data_dir, "universe", f"{index_name}_history.json"))
 
 
-def snapshot_dates(membership: Optional[dict]) -> List[pd.Timestamp]:
+def snapshot_dates(membership: dict | None) -> list[pd.Timestamp]:
     """Sorted snapshot dates in the membership file."""
     out = []
     for snap in (membership or {}).get("snapshots", []):
@@ -55,7 +55,7 @@ def snapshot_dates(membership: Optional[dict]) -> List[pd.Timestamp]:
     return sorted(out)
 
 
-def members_asof(membership: Optional[dict], asof) -> Set[str]:
+def members_asof(membership: dict | None, asof) -> set[str]:
     """Members from the most recent snapshot with as_of_date <= asof.
 
     Leakage-free: never uses a snapshot dated after `asof`. If `asof` precedes
@@ -79,6 +79,6 @@ def members_asof(membership: Optional[dict], asof) -> Set[str]:
     return set(chosen.get("members", []))
 
 
-def eligibility_fn(membership: Optional[dict]) -> Callable[[object], Set[str]]:
+def eligibility_fn(membership: dict | None) -> Callable[[object], set[str]]:
     """Return f(asof) -> set(members), for build_target_weights(eligibility_fn=...)."""
     return lambda asof: members_asof(membership, asof)

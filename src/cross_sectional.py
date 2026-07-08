@@ -29,7 +29,6 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import dataclass, replace
-from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -44,7 +43,7 @@ TRADING_DAYS = 252
 # Broad sector classification for the extended universe, used for
 # sector-neutral scoring. Approximate GICS-style buckets; a stock not listed
 # here falls into "OTHER".
-SECTOR_MAP: Dict[str, str] = {
+SECTOR_MAP: dict[str, str] = {
     # Financials (banks + NBFC + insurance)
     "HDFCBANK": "FIN", "ICICIBANK": "FIN", "KOTAKBANK": "FIN", "SBIN": "FIN",
     "AXISBANK": "FIN", "INDUSINDBK": "FIN", "PNB": "FIN", "BANKBARODA": "FIN",
@@ -134,7 +133,7 @@ class CrossSectionalConfig:
     # fewer, equally weighted names cost far less to hold in whole shares, at
     # the cost of higher concentration and variance. Pair with
     # max_weight >= 1/max_holdings to stay fully invested.
-    max_holdings: Optional[int] = None
+    max_holdings: int | None = None
     long_short: bool = False        # long-only by default
     max_weight: float = 0.10        # per-name cap (gross)
     rebalance: str = "ME"           # month-end rebalances
@@ -155,7 +154,7 @@ class CrossSectionalConfig:
     no_trade_band: float = 0.0
 
     # Volatility targeting (None disables).
-    target_vol: Optional[float] = 0.12
+    target_vol: float | None = 0.12
     vol_est_window: int = 63        # ~3 months of strategy returns
     vt_min: float = 0.30
     vt_max: float = 1.50
@@ -170,7 +169,7 @@ class CrossSectionalConfig:
 # Panel construction
 # ------------------------------------------------------------------ #
 
-def build_close_panel(price_dict: Dict[str, pd.DataFrame]) -> pd.DataFrame:
+def build_close_panel(price_dict: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """Date x symbol panel of adjusted closes from a dict of OHLCV frames."""
     cols = {}
     for sym, df in price_dict.items():
@@ -184,7 +183,7 @@ def build_close_panel(price_dict: Dict[str, pd.DataFrame]) -> pd.DataFrame:
     return panel
 
 
-def compute_adv(price_dict: Dict[str, pd.DataFrame]) -> Dict[str, float]:
+def compute_adv(price_dict: dict[str, pd.DataFrame]) -> dict[str, float]:
     """Median daily traded value (INR) per symbol for the impact model."""
     adv = {}
     for sym, df in price_dict.items():
@@ -253,9 +252,9 @@ def _residual_momentum(rets: pd.DataFrame, market_rets: pd.Series,
 
 def composite_score(close: pd.DataFrame, asof: pd.Timestamp,
                     cfg: CrossSectionalConfig,
-                    market_rets: Optional[pd.Series] = None,
-                    sector_map: Optional[Dict[str, str]] = None,
-                    sentiment_scores: Optional[pd.Series] = None) -> pd.Series:
+                    market_rets: pd.Series | None = None,
+                    sector_map: dict[str, str] | None = None,
+                    sentiment_scores: pd.Series | None = None) -> pd.Series:
     """Composite cross-sectional score for all symbols as of `asof`.
 
     Only data up to and including `asof` is used. Names missing any active
@@ -266,7 +265,7 @@ def composite_score(close: pd.DataFrame, asof: pd.Timestamp,
         return pd.Series(dtype=float)
 
     rets = hist.pct_change(fill_method=None)
-    raw_factors: Dict[str, pd.Series] = {}
+    raw_factors: dict[str, pd.Series] = {}
 
     if cfg.w_momentum != 0:
         if cfg.use_residual_momentum and market_rets is not None:
@@ -439,10 +438,10 @@ def _long_weights(longs: pd.Series, close: pd.DataFrame, asof: pd.Timestamp,
     return pd.Series(1.0 / n, index=longs.index)
 
 
-def build_target_weights(close: pd.DataFrame, rebalance_dates: List[pd.Timestamp],
+def build_target_weights(close: pd.DataFrame, rebalance_dates: list[pd.Timestamp],
                         cfg: CrossSectionalConfig,
-                        market_rets: Optional[pd.Series] = None,
-                        sector_map: Optional[Dict[str, str]] = None,
+                        market_rets: pd.Series | None = None,
+                        sector_map: dict[str, str] | None = None,
                         sentiment_fn=None, eligibility_fn=None) -> pd.DataFrame:
     """Target portfolio weights at each rebalance date (rows=dates, cols=symbols).
 
@@ -452,7 +451,7 @@ def build_target_weights(close: pd.DataFrame, rebalance_dates: List[pd.Timestamp
     to restrict the universe to point-in-time index members (reduces
     survivorship); names outside the set are dropped before ranking.
     """
-    rows: Dict[pd.Timestamp, pd.Series] = {}
+    rows: dict[pd.Timestamp, pd.Series] = {}
     for t in rebalance_dates:
         sent = sentiment_fn(t) if (sentiment_fn is not None and cfg.w_sentiment != 0) else None
         comp = composite_score(close, t, cfg, market_rets=market_rets,
@@ -506,9 +505,9 @@ class PortfolioResult:
 def backtest_weights(
     close_eval: pd.DataFrame,
     target_weights: pd.DataFrame,
-    adv: Dict[str, float],
+    adv: dict[str, float],
     cfg: CrossSectionalConfig,
-    cost_model: Optional[MarketImpactModel] = None,
+    cost_model: MarketImpactModel | None = None,
     rf_annual: float = 0.065,
     initial_capital: float = 1_000_000,
 ) -> PortfolioResult:
@@ -537,7 +536,7 @@ def backtest_weights(
     w = pd.Series(0.0, index=syms)          # current weights as fraction of equity
     eq = float(initial_capital)
     total_cost = 0.0
-    holdings_counts: List[int] = []
+    holdings_counts: list[int] = []
 
     for i, t in enumerate(dates):
         if i > 0:
@@ -600,7 +599,7 @@ def backtest_weights(
     )
 
 
-def rebalance_dates(index: pd.DatetimeIndex, freq: str = "ME") -> List[pd.Timestamp]:
+def rebalance_dates(index: pd.DatetimeIndex, freq: str = "ME") -> list[pd.Timestamp]:
     """Last available trading day on or before each period end in `index`."""
     s = pd.Series(index, index=index)
     grouped = s.resample(freq).last().dropna()
@@ -608,17 +607,17 @@ def rebalance_dates(index: pd.DatetimeIndex, freq: str = "ME") -> List[pd.Timest
 
 
 def run_cross_sectional(
-    price_dict: Dict[str, pd.DataFrame],
+    price_dict: dict[str, pd.DataFrame],
     start_date,
     end_date,
-    cfg: Optional[CrossSectionalConfig] = None,
+    cfg: CrossSectionalConfig | None = None,
     rf_annual: float = 0.065,
     initial_capital: float = 1_000_000,
-    market_close: Optional[pd.Series] = None,
-    sector_map: Optional[Dict[str, str]] = None,
-    sentiment_dir: Optional[str] = None,
-    cost_model: Optional[MarketImpactModel] = None,
-    membership: Optional[dict] = None,
+    market_close: pd.Series | None = None,
+    sector_map: dict[str, str] | None = None,
+    sentiment_dir: str | None = None,
+    cost_model: MarketImpactModel | None = None,
+    membership: dict | None = None,
 ) -> PortfolioResult:
     """End-to-end: build weights from full history, backtest over [start, end]."""
     cfg = cfg or CrossSectionalConfig()
@@ -648,7 +647,8 @@ def run_cross_sectional(
     if cfg.w_sentiment != 0 and sentiment_dir:
         from .news_sentiment import sentiment_scores_asof
         symbols = list(close.columns)
-        sentiment_fn = lambda asof: sentiment_scores_asof(sentiment_dir, symbols, asof)
+        def sentiment_fn(asof):
+            return sentiment_scores_asof(sentiment_dir, symbols, asof)
 
     rebals = [pd.Timestamp(d) for d in rebalance_dates(eval_close.index, cfg.rebalance)]
     elig_fn = None
@@ -677,10 +677,10 @@ def run_cross_sectional(
 
 def build_ensemble_target_weights(
     close: pd.DataFrame,
-    rebalance_dates: List[pd.Timestamp],
-    configs: List[CrossSectionalConfig],
-    market_rets: Optional[pd.Series] = None,
-    sector_map: Optional[Dict[str, str]] = None,
+    rebalance_dates: list[pd.Timestamp],
+    configs: list[CrossSectionalConfig],
+    market_rets: pd.Series | None = None,
+    sector_map: dict[str, str] | None = None,
     sentiment_fn=None,
 ) -> pd.DataFrame:
     """Equal-weighted average of several configs' target weights (causal).
@@ -706,17 +706,17 @@ def build_ensemble_target_weights(
 
 
 def run_cross_sectional_ensemble(
-    price_dict: Dict[str, pd.DataFrame],
+    price_dict: dict[str, pd.DataFrame],
     start_date,
     end_date,
-    base_cfg: Optional[CrossSectionalConfig] = None,
+    base_cfg: CrossSectionalConfig | None = None,
     member_quantiles=(0.10, 0.15, 0.20, 0.25, 0.30),
     rf_annual: float = 0.065,
     initial_capital: float = 1_000_000,
-    market_close: Optional[pd.Series] = None,
-    sector_map: Optional[Dict[str, str]] = None,
-    sentiment_dir: Optional[str] = None,
-    cost_model: Optional[MarketImpactModel] = None,
+    market_close: pd.Series | None = None,
+    sector_map: dict[str, str] | None = None,
+    sentiment_dir: str | None = None,
+    cost_model: MarketImpactModel | None = None,
 ) -> PortfolioResult:
     """End-to-end ensemble: average target weights across `member_quantiles`
     (all other settings inherited from `base_cfg`), then backtest the blended

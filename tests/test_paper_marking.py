@@ -7,7 +7,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import main
+from cli.common import _mark_paper_to_market, _paper_equity
 from src.broker_adapter import (
     BrokerCredentials,
     Order,
@@ -15,6 +15,7 @@ from src.broker_adapter import (
     PaperBrokerAdapter,
     ProductType,
 )
+from src.feature_engineering import FeatureEngineer
 
 
 def _adapter_with_one_position(entry_price, qty=100):
@@ -30,19 +31,19 @@ def _adapter_with_one_position(entry_price, qty=100):
 def test_mark_to_market_lifts_equity_when_price_rises(monkeypatch):
     # Buy 100 @ 100 (cost 10,000), then the cached close prints 120.
     adapter = _adapter_with_one_position(entry_price=100.0)
-    equity_at_cost = main._paper_equity(adapter)
+    equity_at_cost = _paper_equity(adapter)
 
     def fake_load(self, symbol):
         return pd.DataFrame({"Close": [110.0, 120.0]})
 
-    monkeypatch.setattr(main.FeatureEngineer, "load_stock_data", fake_load)
-    main._mark_paper_to_market(adapter)
+    monkeypatch.setattr(FeatureEngineer, "load_stock_data", fake_load)
+    _mark_paper_to_market(adapter)
 
     pos = adapter.positions["AAA:NSE:CNC"]
     assert pos.last_price == 120.0
     assert pos.pnl == (120.0 - 100.0) * 100        # +2,000
     # Equity rises by the unrealised gain (100 shares * +20).
-    assert main._paper_equity(adapter) == equity_at_cost + 2_000.0
+    assert _paper_equity(adapter) == equity_at_cost + 2_000.0
 
 
 def test_mark_to_market_falls_when_price_drops(monkeypatch):
@@ -51,8 +52,8 @@ def test_mark_to_market_falls_when_price_drops(monkeypatch):
     def fake_load(self, symbol):
         return pd.DataFrame({"Close": [90.0]})
 
-    monkeypatch.setattr(main.FeatureEngineer, "load_stock_data", fake_load)
-    main._mark_paper_to_market(adapter)
+    monkeypatch.setattr(FeatureEngineer, "load_stock_data", fake_load)
+    _mark_paper_to_market(adapter)
 
     pos = adapter.positions["AAA:NSE:CNC"]
     assert pos.last_price == 90.0
@@ -61,10 +62,10 @@ def test_mark_to_market_falls_when_price_drops(monkeypatch):
 
 def test_mark_to_market_keeps_cost_when_no_cached_data(monkeypatch):
     adapter = _adapter_with_one_position(entry_price=100.0)
-    before = main._paper_equity(adapter)
+    before = _paper_equity(adapter)
 
-    monkeypatch.setattr(main.FeatureEngineer, "load_stock_data", lambda self, symbol: None)
-    main._mark_paper_to_market(adapter)
+    monkeypatch.setattr(FeatureEngineer, "load_stock_data", lambda self, symbol: None)
+    _mark_paper_to_market(adapter)
 
     # No data -> position stays marked at entry, equity unchanged.
-    assert main._paper_equity(adapter) == before
+    assert _paper_equity(adapter) == before

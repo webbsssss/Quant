@@ -9,9 +9,13 @@ stay visually consistent.
 
 from __future__ import annotations
 
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
+import plotly.graph_objects as go
 import streamlit as st
+from plotly.subplots import make_subplots
+
+from .ui_theme import ACCENT, BLUE, GREEN, GREY, RED, style_fig
 
 _CSS = """
 <style>
@@ -104,7 +108,7 @@ def kpi_cards(items: Sequence[dict]) -> None:
 
 
 def header_bar(title: str, subtitle: str = "",
-               stats: Optional[Sequence[tuple]] = None) -> None:
+               stats: Sequence[tuple] | None = None) -> None:
     """Render the terminal header bar with an optional right-aligned stats strip.
 
     `stats`: sequence of (label, value) shown as compact monospace readouts.
@@ -119,3 +123,80 @@ def header_bar(title: str, subtitle: str = "",
         f'<div class="hb-stats">{chips}</div></div>',
         unsafe_allow_html=True,
     )
+
+
+def price_chart(df, ov, symbol, *, overlays=("SMA50", "SMA200"),
+                osc=None, oscillator_names=(), height=None):
+    """Build a candlestick + overlays + volume (+ optional oscillators) figure.
+
+    Shared by the cockpit Markets tab and the dashboard Terminal tab so the
+    price / volume / overlay rendering stays identical across both UIs.
+
+    `ov` is the dict returned by ``ind.compute_overlays(df)``; `osc` is the
+    optional dict returned by ``ind.compute_oscillators(df)``.
+    """
+    names = list(oscillator_names)
+    n_osc = len(names)
+    heights = [0.52, 0.13] + [0.35 / n_osc] * n_osc if n_osc else [0.8, 0.2]
+    titles = [f"{symbol} price", "Volume"] + names
+    fig = make_subplots(rows=2 + n_osc, cols=1, shared_xaxes=True,
+                        vertical_spacing=0.03, row_heights=heights,
+                        subplot_titles=titles)
+
+    fig.add_trace(go.Candlestick(
+        x=df.index, open=df["Open"], high=df["High"], low=df["Low"], close=df["Close"],
+        name=symbol, increasing_line_color=GREEN, decreasing_line_color=RED),
+        row=1, col=1)
+
+    line_map = {"SMA20": ("SMA20", BLUE), "SMA50": ("SMA50", ACCENT),
+                "SMA200": ("SMA200", "#a855f7"), "EMA21": ("EMA21", "#facc15"),
+                "Supertrend": ("Supertrend", GREEN), "VWAP": ("VWAP", "#f472b6")}
+    for label, (col, color) in line_map.items():
+        if label in overlays and col in ov and ov[col].notna().any():
+            fig.add_trace(go.Scatter(x=ov.index, y=ov[col], name=label,
+                                     line={'color': color, 'width': 1.2}), row=1, col=1)
+    if "Bollinger" in overlays and "BB_upper" in ov:
+        for col, dash in [("BB_upper", "dot"), ("BB_mid", "dash"), ("BB_lower", "dot")]:
+            fig.add_trace(go.Scatter(x=ov.index, y=ov[col], name=col,
+                                     line={'color': GREY, 'width': 1, 'dash': dash},
+                                     showlegend=False), row=1, col=1)
+
+    vol_colors = [GREEN if c >= o else RED
+                  for c, o in zip(df["Close"], df["Open"], strict=True)]
+    fig.add_trace(go.Bar(x=df.index, y=df["Volume"], marker_color=vol_colors,
+                         name="Volume", showlegend=False), row=2, col=1)
+
+    r = 3
+    for o in names:
+        if o == "RSI" and osc and "RSI" in osc:
+            fig.add_trace(go.Scatter(x=osc["RSI"].index, y=osc["RSI"]["RSI14"],
+                                     name="RSI", line={'color': BLUE, 'width': 1.2}), row=r, col=1)
+            fig.add_hline(y=70, line_dash="dot", line_color=RED, row=r, col=1)
+            fig.add_hline(y=30, line_dash="dot", line_color=GREEN, row=r, col=1)
+        elif o == "MACD" and osc and "MACD" in osc:
+            m = osc["MACD"]
+            fig.add_trace(go.Bar(x=m.index, y=m["Hist"], name="Hist",
+                                 marker_color=GREY, showlegend=False), row=r, col=1)
+            fig.add_trace(go.Scatter(x=m.index, y=m["MACD"], name="MACD",
+                                     line={'color': BLUE, 'width': 1.1}), row=r, col=1)
+            fig.add_trace(go.Scatter(x=m.index, y=m["Signal"], name="Signal",
+                                     line={'color': ACCENT, 'width': 1.1}), row=r, col=1)
+        elif o == "ADX" and osc and "ADX" in osc:
+            a = osc["ADX"]
+            fig.add_trace(go.Scatter(x=a.index, y=a["ADX"], name="ADX",
+                                     line={'color': "#facc15", 'width': 1.3}), row=r, col=1)
+            fig.add_trace(go.Scatter(x=a.index, y=a["+DI"], name="+DI",
+                                     line={'color': GREEN, 'width': 1}), row=r, col=1)
+            fig.add_trace(go.Scatter(x=a.index, y=a["-DI"], name="-DI",
+                                     line={'color': RED, 'width': 1}), row=r, col=1)
+        elif o == "Stochastic" and osc and "Stochastic" in osc:
+            s = osc["Stochastic"]
+            fig.add_trace(go.Scatter(x=s.index, y=s["%K"], name="%K",
+                                     line={'color': BLUE, 'width': 1.1}), row=r, col=1)
+            fig.add_trace(go.Scatter(x=s.index, y=s["%D"], name="%D",
+                                     line={'color': ACCENT, 'width': 1.1}), row=r, col=1)
+        r += 1
+
+    style_fig(fig, height=height if height else (300 + 220 * (1 + n_osc)))
+    fig.update_layout(xaxis_rangeslider_visible=False)
+    return fig

@@ -19,6 +19,11 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch, mm
 from reportlab.lib.utils import ImageReader
+
+# Register Unicode fonts (DejaVu ships with matplotlib) so rupee/arrow/minus
+# glyphs render instead of boxes.
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
     Image,
     PageBreak,
@@ -31,11 +36,6 @@ from reportlab.platypus import (
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESULTS = os.path.join(ROOT, "data", "results")
-
-# Register Unicode fonts (DejaVu ships with matplotlib) so rupee/arrow/minus
-# glyphs render instead of boxes.
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
 
 FONT, FONT_B, FONT_M = "Helvetica", "Helvetica-Bold", "Courier"
 try:
@@ -271,9 +271,11 @@ def build():
 
     def footer(canvas, doc):
         canvas.saveState()
-        canvas.setStrokeColor(ACCENT); canvas.setLineWidth(1.5)
+        canvas.setStrokeColor(ACCENT)
+        canvas.setLineWidth(1.5)
         canvas.line(18 * mm, 15 * mm, A4[0] - 18 * mm, 15 * mm)
-        canvas.setFont("Helvetica", 7.5); canvas.setFillColor(SLATE)
+        canvas.setFont("Helvetica", 7.5)
+        canvas.setFillColor(SLATE)
         canvas.drawString(18 * mm, 9 * mm, "Quantitative Trading System - Model Comparison Report")
         canvas.drawRightString(A4[0] - 18 * mm, 9 * mm, f"Page {doc.page}")
         canvas.restoreState()

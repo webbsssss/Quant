@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Dict, List, Optional
 
 import pandas as pd
 
@@ -40,7 +39,7 @@ logger = logging.getLogger(__name__)
 # Pure helpers (offline-testable)
 # ------------------------------------------------------------------ #
 
-def merge_price_update(existing: Optional[pd.DataFrame], fresh: pd.DataFrame) -> pd.DataFrame:
+def merge_price_update(existing: pd.DataFrame | None, fresh: pd.DataFrame) -> pd.DataFrame:
     """Merge freshly fetched OHLCV rows into an existing frame (dedupe by date).
 
     Both indices are coerced to tz-naive first - cached CSVs may have been
@@ -95,9 +94,9 @@ def append_signals_log(live_dir: str, run_ts: pd.Timestamp,
     df.to_csv(path, mode="a", header=header, index=False)
 
 
-def compute_live_record(price_dict: Dict[str, pd.DataFrame], inception: pd.Timestamp,
+def compute_live_record(price_dict: dict[str, pd.DataFrame], inception: pd.Timestamp,
                         asof: pd.Timestamp, cfg: CrossSectionalConfig,
-                        market_close: Optional[pd.Series] = None,
+                        market_close: pd.Series | None = None,
                         rf_annual: float = 0.065,
                         initial_capital: float = 1_000_000,
                         cost_model=None):
@@ -144,8 +143,8 @@ def compute_live_record(price_dict: Dict[str, pd.DataFrame], inception: pd.Times
 # Network: incremental price refresh
 # ------------------------------------------------------------------ #
 
-def refresh_prices(symbols: List[str], data_dir: str,
-                   loader=None) -> Dict[str, pd.DataFrame]:
+def refresh_prices(symbols: list[str], data_dir: str,
+                   loader=None) -> dict[str, pd.DataFrame]:
     """Incrementally fetch recent OHLCV per symbol and merge into the CSV cache.
 
     Returns the loaded (updated) price_dict. Network errors per symbol are
@@ -154,7 +153,7 @@ def refresh_prices(symbols: List[str], data_dir: str,
     import yfinance as yf
     stocks_dir = os.path.join(data_dir, "stocks")
     os.makedirs(stocks_dir, exist_ok=True)
-    out: Dict[str, pd.DataFrame] = {}
+    out: dict[str, pd.DataFrame] = {}
 
     for sym in symbols:
         path = os.path.join(stocks_dir, f"{sym}.csv")
@@ -185,7 +184,7 @@ def refresh_prices(symbols: List[str], data_dir: str,
     return out
 
 
-def refresh_index(data_dir: str) -> Optional[pd.Series]:
+def refresh_index(data_dir: str) -> pd.Series | None:
     """Refresh the NIFTY 50 index cache and return its close series."""
     import yfinance as yf
     path = os.path.join(data_dir, "macro", "nifty50_index.csv")

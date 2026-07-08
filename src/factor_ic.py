@@ -16,7 +16,7 @@ quantile forward-return spread, and IC decay across horizons.
 from __future__ import annotations
 
 import math
-from typing import Callable, Dict, Sequence
+from collections.abc import Callable, Sequence
 
 import numpy as np
 import pandas as pd
@@ -40,7 +40,7 @@ def information_coefficient(close: pd.DataFrame, rebal_dates: Sequence[pd.Timest
     `score_fn(asof)` must return a Series(symbol -> score) using only data up to
     `asof`. Returns IC summary stats plus the per-date IC series.
     """
-    ics: Dict[pd.Timestamp, float] = {}
+    ics: dict[pd.Timestamp, float] = {}
     for t in rebal_dates:
         t = pd.Timestamp(t)
         if t not in close.index:

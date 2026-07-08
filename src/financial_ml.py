@@ -18,7 +18,7 @@ Everything here is causal: a value at time t uses only information up to t.
 
 from __future__ import annotations
 
-from typing import List, Optional, Sequence
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -62,7 +62,7 @@ def frac_diff_ffd(series: pd.Series, d: float, thresh: float = 1e-4) -> pd.Serie
 
 
 def _spans(t0s: Sequence, t1s: Sequence):
-    return [(pd.Timestamp(a), pd.Timestamp(b)) for a, b in zip(t0s, t1s)]
+    return [(pd.Timestamp(a), pd.Timestamp(b)) for a, b in zip(t0s, t1s, strict=False)]
 
 
 def num_concurrent_events(bar_index, t0s: Sequence, t1s: Sequence) -> pd.Series:
@@ -107,8 +107,8 @@ def indicator_matrix(bar_index, t0s: Sequence, t1s: Sequence) -> np.ndarray:
     return m
 
 
-def sequential_bootstrap(ind_m: np.ndarray, n_samples: Optional[int] = None,
-                         rng: Optional[np.random.Generator] = None) -> List[int]:
+def sequential_bootstrap(ind_m: np.ndarray, n_samples: int | None = None,
+                         rng: np.random.Generator | None = None) -> list[int]:
     """Sequential bootstrap (Lopez de Prado): draw labels one at a time, each step
     favouring labels that least overlap those already drawn. Produces a sample of
     higher average uniqueness than an IID draw. ind_m is the bars x labels matrix.
@@ -117,7 +117,7 @@ def sequential_bootstrap(ind_m: np.ndarray, n_samples: Optional[int] = None,
     n_labels = ind_m.shape[1]
     n_samples = n_samples or n_labels
     conc = np.zeros(ind_m.shape[0])
-    drawn: List[int] = []
+    drawn: list[int] = []
     for _ in range(n_samples):
         avg_u = np.zeros(n_labels)
         for j in range(n_labels):
@@ -133,9 +133,9 @@ def sequential_bootstrap(ind_m: np.ndarray, n_samples: Optional[int] = None,
 
 
 def mda_feature_importance(clf, X: pd.DataFrame, y: pd.Series, splits: Sequence,
-                           sample_weight: Optional[np.ndarray] = None,
+                           sample_weight: np.ndarray | None = None,
                            scoring: str = "neg_log_loss",
-                           rng: Optional[np.random.Generator] = None) -> pd.DataFrame:
+                           rng: np.random.Generator | None = None) -> pd.DataFrame:
     """Mean-Decrease-Accuracy importance over (train, test) splits.
 
     For each split: fit, score, then permute each feature in the test set and

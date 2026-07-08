@@ -15,8 +15,8 @@ change which names the primary factor selects.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Callable, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -35,7 +35,7 @@ class MetaResult:
     n_folds_used: int = 0
 
 
-def price_features(close: pd.DataFrame, asof: pd.Timestamp, names: Optional[Sequence[str]] = None,
+def price_features(close: pd.DataFrame, asof: pd.Timestamp, names: Sequence[str] | None = None,
                    lookbacks: Sequence[int] = (21, 63, 126)) -> pd.DataFrame:
     """Causal per-name price features as-of `asof` (rows=names, cols=features)."""
     hist = close.loc[:asof]
@@ -56,7 +56,7 @@ def price_features(close: pd.DataFrame, asof: pd.Timestamp, names: Optional[Sequ
 
 def build_meta_dataset(close: pd.DataFrame, rebal_dates: Sequence[pd.Timestamp],
                        score_fn: Callable[[pd.Timestamp], pd.Series],
-                       feature_fn: Optional[Callable] = None, top_quantile: float = 0.2,
+                       feature_fn: Callable | None = None, top_quantile: float = 0.2,
                        horizon_days: int = 21, min_names: int = 10,
                        labeling: str = "horizon", pt_mult: float = 2.0,
                        sl_mult: float = 2.0, vol_span: int = 20, return_spans: bool = False):
@@ -123,8 +123,8 @@ def build_meta_dataset(close: pd.DataFrame, rebal_dates: Sequence[pd.Timestamp],
 
 
 def walk_forward_meta(X: pd.DataFrame, y: pd.Series, dates: pd.Series, n_folds: int = 5,
-                      embargo: int = 1, model_fn: Optional[Callable] = None,
-                      sample_weight: Optional[np.ndarray] = None) -> MetaResult:
+                      embargo: int = 1, model_fn: Callable | None = None,
+                      sample_weight: np.ndarray | None = None) -> MetaResult:
     """Expanding-window walk-forward classification, by rebalance-date folds.
 
     For each test fold the model trains only on earlier dates, with the last

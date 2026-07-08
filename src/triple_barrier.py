@@ -14,7 +14,7 @@ and the barrier widths use only trailing volatility known at the entry date.
 
 from __future__ import annotations
 
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -26,7 +26,7 @@ def daily_vol(prices: pd.Series, span: int = 20) -> pd.Series:
 
 
 def triple_barrier_outcome(prices: pd.Series, t0, pt: float, sl: float,
-                           max_days: int) -> Optional[dict]:
+                           max_days: int) -> dict | None:
     """First-touched barrier for one entry on one (date-indexed) price series.
 
     `pt`/`sl` are positive return magnitudes: the upper barrier is +pt, the lower

@@ -78,8 +78,9 @@ def main():
     eval_close = close.loc[args.start:args.end]
     rebals = [pd.Timestamp(d) for d in rebalance_dates(eval_close.index, base.rebalance)]
 
-    print("\n%-20s %8s %7s %8s %8s %6s %6s | held/sel  deployed   idle  tradable" % (
-        "config", "CAGR", "Sharpe", "Sortino", "MaxDD", "holds", "DSR"))
+    print(
+        "\n{:<20} {:>8} {:>7} {:>8} {:>8} {:>6} {:>6} | held/sel  deployed   idle  tradable".format(
+            "config", "CAGR", "Sharpe", "Sortino", "MaxDD", "holds", "DSR"))
     for name, cfg in configs.items():
         st = stats[name]
         tw = build_target_weights(
@@ -94,7 +95,7 @@ def main():
         held = {s: n for s, n in q.items() if n > 0}
         spent = sum(n * prices[s] for s, n in q.items())
         tradable = sum(1 for s, n in held.items() if n * prices[s] >= 1000)
-        print("%-20s %7.1f%% %7.2f %8.2f %7.1f%% %6.0f %5.0f%% |  %2d/%-2d  Rs%7d  Rs%5d   %d" % (
+        print("{:<20} {:7.1f}% {:7.2f} {:8.2f} {:7.1f}% {:6.0f} {:5.0f}% |  {:2d}/{:<2d}  Rs{:7d}  Rs{:5d}   {:d}".format(
             name, st["cagr"] * 100, st["sharpe"], st["sortino"],
             st["max_drawdown"] * 100, st["avg_holdings"], (st.get("dsr") or 0) * 100,
             len(held), len(last), round(spent), round(args.capital - spent), tradable))

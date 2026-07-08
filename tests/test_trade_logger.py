@@ -102,7 +102,7 @@ class TestTradeLogger(unittest.TestCase):
         self.assertEqual(len(tcs_decisions), 1)
 
     def test_limit(self):
-        for i in range(10):
+        for _i in range(10):
             self.log.log_decision("SYM", "BUY")
         decisions = self.log.get_decisions(limit=5)
         self.assertEqual(len(decisions), 5)

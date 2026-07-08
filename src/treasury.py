@@ -17,7 +17,6 @@ import logging
 import os
 from dataclasses import dataclass
 from datetime import datetime
-from typing import List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +36,7 @@ class CapitalLedger:
         with open(self.path, "w") as f:
             json.dump(data, f, indent=2)
 
-    def deposit(self, amount: float, when: Optional[str] = None) -> None:
+    def deposit(self, amount: float, when: str | None = None) -> None:
         if amount <= 0:
             raise ValueError("deposit amount must be positive")
         d = self._load()
@@ -45,7 +44,7 @@ class CapitalLedger:
                               "amount": round(float(amount), 2)})
         self._save(d)
 
-    def withdraw(self, amount: float, when: Optional[str] = None) -> None:
+    def withdraw(self, amount: float, when: str | None = None) -> None:
         """Record a withdrawal you performed manually in the broker app."""
         if amount <= 0:
             raise ValueError("withdrawal amount must be positive")
@@ -86,7 +85,7 @@ def profit_report(equity: float, ledger: CapitalLedger,
     }
 
 
-def withdrawal_instructions(amount: float, broker: str = "Zerodha") -> List[str]:
+def withdrawal_instructions(amount: float, broker: str = "Zerodha") -> list[str]:
     """Manual steps to move money to the bank (no API exists for this)."""
     if amount <= 0:
         return ["No withdrawable profit above principal right now."]

@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Dict, List, Optional
 
 import pandas as pd
 
@@ -87,7 +86,7 @@ def _cache_path(cache_dir: str, symbol: str, interval: str) -> str:
 
 
 def load_intraday(symbol: str, interval: str = "15m",
-                  cache_dir: Optional[str] = None) -> Optional[pd.DataFrame]:
+                  cache_dir: str | None = None) -> pd.DataFrame | None:
     """Load cached intraday bars for a symbol, or None if not cached."""
     cache_dir = cache_dir or _default_cache_dir()
     path = _cache_path(cache_dir, symbol, interval)
@@ -101,10 +100,10 @@ def load_intraday(symbol: str, interval: str = "15m",
         return None
 
 
-def fetch_intraday(symbols: List[str], interval: str = "15m",
-                   lookback_days: Optional[int] = None,
-                   cache_dir: Optional[str] = None,
-                   refresh: bool = True) -> Dict[str, pd.DataFrame]:
+def fetch_intraday(symbols: list[str], interval: str = "15m",
+                   lookback_days: int | None = None,
+                   cache_dir: str | None = None,
+                   refresh: bool = True) -> dict[str, pd.DataFrame]:
     """Fetch (or load cached) intraday bars for symbols.
 
     The lookback is clamped to the interval's free-data ceiling. When refresh is
@@ -121,7 +120,7 @@ def fetch_intraday(symbols: List[str], interval: str = "15m",
         logger.warning("Clamped lookback for %s bars to %d days (free-data limit).",
                        interval, cap)
 
-    out: Dict[str, pd.DataFrame] = {}
+    out: dict[str, pd.DataFrame] = {}
     for sym in symbols:
         if not refresh:
             cached = load_intraday(sym, interval, cache_dir)

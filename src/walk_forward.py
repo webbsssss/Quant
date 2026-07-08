@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -32,7 +31,7 @@ class WalkForwardConfig:
 
     # How many trading rows to use for training each window.
     # If None, expand from the earliest available date.
-    train_window_days: Optional[int] = None
+    train_window_days: int | None = None
 
     # Embargo gap (in trading rows) between train end and predict start, to
     # prevent forward-return labels from leaking across the seam.
@@ -62,9 +61,9 @@ class WalkForwardConfig:
 class WalkForwardResult:
     """Container for the stitched OOS output of a walk-forward run."""
 
-    predictions: Dict[str, pd.DataFrame] = field(default_factory=dict)
-    fold_metrics: List[dict] = field(default_factory=list)
-    config: Optional[WalkForwardConfig] = None
+    predictions: dict[str, pd.DataFrame] = field(default_factory=dict)
+    fold_metrics: list[dict] = field(default_factory=list)
+    config: WalkForwardConfig | None = None
 
     def summary(self) -> dict:
         """Aggregate fold-level statistics into a compact summary dict."""
@@ -88,16 +87,16 @@ class WalkForwardBacktest:
     prediction series that can be fed into BacktestEngine.run_backtest.
     """
 
-    def __init__(self, features_dict: Dict[str, pd.DataFrame], config: WalkForwardConfig):
+    def __init__(self, features_dict: dict[str, pd.DataFrame], config: WalkForwardConfig):
         self.features_dict = features_dict
         self.config = config
-        self._tuned_params: Dict[str, dict] = {}  # per-symbol cached best params
+        self._tuned_params: dict[str, dict] = {}  # per-symbol cached best params
 
     # ---------------------------------------------------------------- #
     # Internal helpers
     # ---------------------------------------------------------------- #
 
-    def _rebalance_dates(self) -> List[pd.Timestamp]:
+    def _rebalance_dates(self) -> list[pd.Timestamp]:
         """List of rebalance dates strictly within [start_date, end_date]."""
         dates = pd.date_range(
             start=self.config.start_date,
@@ -106,7 +105,7 @@ class WalkForwardBacktest:
         )
         return list(dates)
 
-    def _prepare_for_symbol(self, symbol: str) -> Optional[Tuple[pd.DataFrame, pd.Series]]:
+    def _prepare_for_symbol(self, symbol: str) -> tuple[pd.DataFrame, pd.Series] | None:
         """Build the (X, y) frame for one symbol from cached features."""
         if symbol not in self.features_dict:
             return None

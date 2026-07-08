@@ -9,7 +9,6 @@ import logging
 import os
 import sqlite3
 from datetime import datetime
-from typing import Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -91,10 +90,10 @@ class TradeLogger:
         self,
         symbol: str,
         action: str,
-        confidence: Optional[float] = None,
-        signal_strength: Optional[float] = None,
-        model_name: Optional[str] = None,
-        features: Optional[Dict] = None,
+        confidence: float | None = None,
+        signal_strength: float | None = None,
+        model_name: str | None = None,
+        features: dict | None = None,
     ) -> int:
         """Log a trading decision/signal. Returns row id."""
         with sqlite3.connect(self.db_path) as conn:
@@ -116,7 +115,7 @@ class TradeLogger:
             conn.commit()
             return cursor.lastrowid
 
-    def get_decisions(self, symbol: Optional[str] = None, limit: int = 100) -> List[Dict]:
+    def get_decisions(self, symbol: str | None = None, limit: int = 100) -> list[dict]:
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             if symbol:
@@ -139,10 +138,10 @@ class TradeLogger:
         side: str,
         quantity: int,
         price: float,
-        notional: Optional[float] = None,
+        notional: float | None = None,
         broker: str = "paper",
         mode: str = "paper",
-        order_id: Optional[str] = None,
+        order_id: str | None = None,
     ) -> int:
         """Log an executed trade. Returns row id."""
         if notional is None:
@@ -168,7 +167,7 @@ class TradeLogger:
             conn.commit()
             return cursor.lastrowid
 
-    def get_trades(self, symbol: Optional[str] = None, limit: int = 100) -> List[Dict]:
+    def get_trades(self, symbol: str | None = None, limit: int = 100) -> list[dict]:
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             if symbol:
@@ -183,7 +182,7 @@ class TradeLogger:
                 ).fetchall()
             return [dict(r) for r in rows]
 
-    def get_trade_summary(self) -> Dict:
+    def get_trade_summary(self) -> dict:
         """Summary statistics of all trades."""
         with sqlite3.connect(self.db_path) as conn:
             total = conn.execute("SELECT COUNT(*) FROM trades").fetchone()[0]
@@ -206,7 +205,7 @@ class TradeLogger:
         self,
         portfolio_value: float,
         cash: float,
-        drawdown_pct: Optional[float] = None,
+        drawdown_pct: float | None = None,
         num_positions: int = 0,
     ) -> int:
         """Log a portfolio snapshot. Returns row id."""
@@ -227,7 +226,7 @@ class TradeLogger:
             conn.commit()
             return cursor.lastrowid
 
-    def get_snapshots(self, limit: int = 100) -> List[Dict]:
+    def get_snapshots(self, limit: int = 100) -> list[dict]:
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             rows = conn.execute(
@@ -242,7 +241,7 @@ class TradeLogger:
         self,
         event_type: str,
         reason: str,
-        portfolio_value: Optional[float] = None,
+        portfolio_value: float | None = None,
     ) -> int:
         """Log a risk event (kill-switch, circuit breaker, etc.)."""
         with sqlite3.connect(self.db_path) as conn:
@@ -256,7 +255,7 @@ class TradeLogger:
             conn.commit()
             return cursor.lastrowid
 
-    def get_risk_events(self, limit: int = 100) -> List[Dict]:
+    def get_risk_events(self, limit: int = 100) -> list[dict]:
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             rows = conn.execute(
