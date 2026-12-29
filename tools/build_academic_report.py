@@ -225,8 +225,8 @@ def build():
         "Probability of Backtest Overfitting (PBO) via combinatorially symmetric "
         "cross-validation: the probability the chosen configuration is overfit.",
         "Stationary-bootstrap confidence intervals for the annualised Sharpe.",
-        "White's Reality Check: a test that the edge survives the search across "
-        "configurations.",
+        "White's Reality Check: a test of whether the best of the searched configurations "
+        "beats the equal-weight benchmark once the search itself is accounted for.",
         "Survivorship-bias bounding: a return-haircut sweep plus a phantom-delisting "
         "injection.",
         "Capacity and liquidity analysis: the strategy is re-run at increasing assets "
@@ -298,7 +298,8 @@ def build():
            ["Deflated Sharpe Ratio (vs best-of-trials)", "99.6%", "higher is better"],
            ["Probability of Backtest Overfitting (single-config)", "82.1%", "lower is better"],
            ["Bootstrap 95% CI for annual Sharpe", "[0.23, 2.41]", "point 1.21"],
-           ["White's Reality Check p-value", "0.353", "edge survives the search"]])
+           ["White's Reality Check p-value (best of 5 configs vs equal-weight)", "0.353",
+            "lower is better; not significant"]])
     caption(doc, "Table 3. Overfitting and robustness controls for the mid/small-cap strategy.")
 
     doc.add_heading("4.3 Large/mid-cap performance and diagnostics", level=2)
@@ -325,7 +326,7 @@ def build():
 
     doc.add_heading("4.5 Capacity and liquidity (mid/small-cap)", level=2)
     table(doc,
-          ["AUM (Rs)", "CAGR", "Sharpe", "Cost drag (% of AUM)"],
+          ["AUM (Rs)", "CAGR", "Sharpe", "Total costs over the backtest (% of starting AUM)"],
           [["1,000,000", "24.8%", "1.25", "26.1%"],
            ["100,000,000", "24.1%", "1.20", "38.4%"],
            ["500,000,000", "23.0%", "1.12", "55.8%"],
@@ -386,10 +387,11 @@ def build():
          "with a Sharpe of 1.21, against 11.3% and 0.27 for the passive NIFTY 50. It "
          "beat the index in seven of eight calendar years with a mean annual excess of "
          "11.9%, and its maximum drawdown (-29.4%) is materially smaller than the "
-         "index (-38.4%). The Deflated Sharpe Ratio of 99.6% indicates the edge is very "
-         "unlikely to be a fluke of trying several configurations. The Reality Check "
-         "p-value (0.353) is consistent with an edge that survives the configuration "
-         "search.")
+         "index (-38.4%). The Deflated Sharpe Ratio of 99.6% indicates the strategy's "
+         "Sharpe ratio is very unlikely to be a fluke of trying several configurations. "
+         "White's Reality Check is a stricter test: it asks whether the best configuration "
+         "beats an equal-weight holding of the same universe once the search is accounted "
+         "for, and its p-value of 0.353 means that edge is not statistically established.")
     para(doc,
          "The single most important design choice is the ensemble. A single hand-picked "
          "top-quantile cut-off carries a Probability of Backtest Overfitting of about "
@@ -456,9 +458,10 @@ def build():
         "The mid/small-cap strategy returns 24.2% per year net of costs at a Sharpe of "
         "1.21, versus 11.3% and 0.27 for the passive NIFTY 50, with a smaller drawdown "
         "and outperformance in seven of eight years.",
-        "The result passes formal overfitting and robustness controls: Deflated Sharpe "
-        "99.6%, a Reality Check consistent with a real edge, and an ensemble design "
-        "that removes the 82% overfitting risk of a single-config choice.",
+        "The Sharpe ratio passes the overfitting controls: Deflated Sharpe 99.6%, and the "
+        "ensemble avoids relying on one cut-off, which alone has an 82% probability of "
+        "backtest overfitting. White's Reality Check (p = 0.353) does not establish an edge "
+        "over an equal-weight holding of the same universe after the configuration search.",
         "The edge is attributed honestly: mostly sector and size allocation plus risk "
         "control, with a marginal within-sector selection alpha; momentum is the "
         "factor doing the work.",
