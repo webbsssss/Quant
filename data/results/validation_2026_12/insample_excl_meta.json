@@ -1,0 +1,211 @@
+{
+ "tag": "insample_excl",
+ "start": "2019-01-01",
+ "end": "2026-06-01",
+ "data_dir": "../Quant_run/data",
+ "options": {
+  "clean": true,
+  "exclude_jumps": 0.3,
+  "no_renamed": false,
+  "top8": false,
+  "quick": false
+ },
+ "names_requested": 120,
+ "names_loaded": 112,
+ "names_missing": [
+  "GSPL",
+  "GUJGASLTD",
+  "JBCHEPHARM",
+  "PEL"
+ ],
+ "excluded_for_jumps": [
+  "SKFINDIA",
+  "SANOFI",
+  "RAYMOND",
+  "ZEEL"
+ ],
+ "frozen_days_removed": {
+  "DALBHARAT": 12,
+  "TRIDENT": 9,
+  "SJVN": 13
+ },
+ "niftybees_days_repaired": 0,
+ "instrumented_vs_repo_max_rel_diff": 0.0,
+ "n_days": 1829,
+ "first_day": "2019-01-02",
+ "last_day": "2026-06-01",
+ "rf": 0.065,
+ "minutes": 0.9,
+ "runs": {
+  "q0.20": {
+   "avg_turnover": 0.5227462987177707,
+   "avg_holdings": 22.0,
+   "total_cost_inr": 260307.78722828368,
+   "rebalances": 90,
+   "final_equity": 5146969.649198727,
+   "k_mean": 0.920590430139173,
+   "k_min": 0.3218476885889047,
+   "k_max": 1.5,
+   "k_share_above_1": 0.3448275862068966,
+   "k_share_at_cap": 0.034482758620689655,
+   "k_share_at_floor": 0.0
+  },
+  "q0.10": {
+   "avg_turnover": 0.5595924628908019,
+   "avg_holdings": 11.0,
+   "total_cost_inr": 268121.0149153647,
+   "rebalances": 90,
+   "final_equity": 4889442.6180279665,
+   "k_mean": 0.8812687868413779,
+   "k_min": 0.3615207467128284,
+   "k_max": 1.5,
+   "k_share_above_1": 0.22988505747126436,
+   "k_share_at_cap": 0.011494252873563218,
+   "k_share_at_floor": 0.0
+  },
+  "q0.15": {
+   "avg_turnover": 0.5355077705450509,
+   "avg_holdings": 16.88888888888889,
+   "total_cost_inr": 243096.24331715572,
+   "rebalances": 90,
+   "final_equity": 4577106.808566953,
+   "k_mean": 0.9135144715233582,
+   "k_min": 0.3567276785230626,
+   "k_max": 1.5,
+   "k_share_above_1": 0.3103448275862069,
+   "k_share_at_cap": 0.022988505747126436,
+   "k_share_at_floor": 0.0
+  },
+  "q0.25": {
+   "avg_turnover": 0.4845541007442554,
+   "avg_holdings": 27.92222222222222,
+   "total_cost_inr": 216837.45479503425,
+   "rebalances": 90,
+   "final_equity": 4447704.822254318,
+   "k_mean": 0.9264292248885406,
+   "k_min": 0.3152689529832021,
+   "k_max": 1.5,
+   "k_share_above_1": 0.3218390804597701,
+   "k_share_at_cap": 0.022988505747126436,
+   "k_share_at_floor": 0.0
+  },
+  "q0.30": {
+   "avg_turnover": 0.46797872613052716,
+   "avg_holdings": 33.84444444444444,
+   "total_cost_inr": 214575.65095620378,
+   "rebalances": 90,
+   "final_equity": 4568164.805737001,
+   "k_mean": 0.9303360092006918,
+   "k_min": 0.3005179770524117,
+   "k_max": 1.5,
+   "k_share_above_1": 0.3333333333333333,
+   "k_share_at_cap": 0.022988505747126436,
+   "k_share_at_floor": 0.0
+  },
+  "ENS": {
+   "avg_turnover": 0.48568627266500786,
+   "avg_holdings": 33.84444444444444,
+   "total_cost_inr": 226405.08886893274,
+   "rebalances": 90,
+   "final_equity": 4813639.858781367,
+   "k_mean": 0.9268171661441132,
+   "k_min": 0.3245507166243216,
+   "k_max": 1.5,
+   "k_share_above_1": 0.3218390804597701,
+   "k_share_at_cap": 0.034482758620689655,
+   "k_share_at_floor": 0.0
+  },
+  "ENS_plain": {
+   "avg_turnover": 0.44578175940068965,
+   "avg_holdings": 33.84444444444444,
+   "total_cost_inr": 237710.86189770867,
+   "rebalances": 90,
+   "final_equity": 5450519.268044975
+  },
+  "EW_overlay": {
+   "avg_turnover": 0.16819786151625313,
+   "avg_holdings": 111.65555555555555,
+   "total_cost_inr": 58961.37904233787,
+   "rebalances": 90,
+   "final_equity": 3432077.6855530245,
+   "k_mean": 0.8647315949959286,
+   "k_min": 0.3514269084083055,
+   "k_max": 1.5,
+   "k_share_above_1": 0.22988505747126436,
+   "k_share_at_cap": 0.011494252873563218,
+   "k_share_at_floor": 0.0
+  },
+  "EW_plain": {
+   "avg_turnover": 0.08029495570745739,
+   "avg_holdings": 111.65555555555555,
+   "total_cost_inr": 32303.0472617445,
+   "rebalances": 90,
+   "final_equity": 4276085.862491891
+  },
+  "ENS_fixed": {
+   "avg_turnover": 0.4573859014654936,
+   "avg_holdings": 33.84444444444444,
+   "total_cost_inr": 187049.3357380585,
+   "rebalances": 90,
+   "final_equity": 4109252.227925426,
+   "k_mean": 0.9207555525064084,
+   "k_min": 0.316533223086912,
+   "k_max": 1.5,
+   "k_share_above_1": 0.3563218390804598,
+   "k_share_at_cap": 0.022988505747126436,
+   "k_share_at_floor": 0.0
+  },
+  "EW_fixed": {
+   "avg_turnover": 0.13000727770956202,
+   "avg_holdings": 111.65555555555555,
+   "total_cost_inr": 37773.606737969974,
+   "rebalances": 90,
+   "final_equity": 2704126.7817943385,
+   "k_mean": 0.7726299277038704,
+   "k_min": 0.3,
+   "k_max": 1.5,
+   "k_share_above_1": 0.16091954022988506,
+   "k_share_at_cap": 0.011494252873563218,
+   "k_share_at_floor": 0.022988505747126436
+  },
+  "ENS_momonly": {
+   "avg_turnover": 0.4479211860930497,
+   "avg_holdings": 33.84444444444444,
+   "total_cost_inr": 224761.5840161148,
+   "rebalances": 90,
+   "final_equity": 4799431.537984863,
+   "k_mean": 0.8272904589266643,
+   "k_min": 0.3174209368174675,
+   "k_max": 1.5,
+   "k_share_above_1": 0.1839080459770115,
+   "k_share_at_cap": 0.022988505747126436,
+   "k_share_at_floor": 0.0
+  },
+  "ENS_lowvolonly": {
+   "avg_turnover": 0.3380956982277577,
+   "avg_holdings": 33.96666666666667,
+   "total_cost_inr": 115713.18982146781,
+   "rebalances": 90,
+   "final_equity": 2912826.80009072,
+   "k_mean": 0.9765103048558467,
+   "k_min": 0.32914288984805734,
+   "k_max": 1.5,
+   "k_share_above_1": 0.4482758620689655,
+   "k_share_at_cap": 0.034482758620689655,
+   "k_share_at_floor": 0.0
+  },
+  "ENS_gross": {
+   "avg_turnover": 0.48480428969829514,
+   "avg_holdings": 33.84444444444444,
+   "total_cost_inr": 0.0,
+   "rebalances": 90,
+   "final_equity": 5227676.771517572,
+   "k_mean": 0.9261590811792082,
+   "k_min": 0.3236797336131439,
+   "k_max": 1.5,
+   "k_share_above_1": 0.3218390804597701,
+   "k_share_at_cap": 0.034482758620689655,
+   "k_share_at_floor": 0.0
+  }
+ }
+}
