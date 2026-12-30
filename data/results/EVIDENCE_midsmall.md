@@ -2,8 +2,12 @@
 
 ## How to reproduce
 ```bash
-python main.py --evidence-pack --evidence-universe midsmall --start-date 2019-01-01 --end-date 2026-06-01
+python main.py --evidence-pack --evidence-universe midsmall --start-date 2019-01-01 --end-date 2026-06-01 --evidence-target-vol 0.12
 ```
+_Generated in June 2026 with the 12% volatility overlay. Since December 2026 the mid/small-cap
+default runs without it, so the flag above is needed to reproduce this file. Out-of-sample
+results (2009-2018 and July-December 2026): `docs/VALIDATION_2026_12.md`._
+
 Deterministic given the cached price data in `data/stocks/` and `data/macro/nifty50_index.csv`. Strategy: residual-momentum + low-vol, long-only, top-quantile ENSEMBLE (blend of 10-30%), 12% vol target, monthly rebalance; mid-cap cost tier. Benchmarks gross of costs; strategy net.
 
 

@@ -39,7 +39,8 @@ headline returns.
 ```
 
 **One-line data flow:** collect prices -> rank stocks cross-sectionally each
-month -> build a vol-targeted portfolio -> backtest with realistic costs and
+month -> build the portfolio (12% volatility target for large caps; off for mid/small caps
+since the December 2026 validation) -> backtest with realistic costs and
 no look-ahead -> validate with DSR/PBO -> log forward signals -> execute (paper)
 -> account for profit.
 
@@ -60,13 +61,24 @@ no look-ahead -> validate with DSR/PBO -> log forward signals -> execute (paper)
 > recent sub-period; the single-config is retained in the evidence for
 > comparison. See section 5b and `data/results/EVIDENCE_midsmall.md`.
 
+> **Validation (December 2026).** The mid/small-cap strategy was re-tested, unchanged, on
+> 2009-2018 and on July-December 2026 under a test plan written before the runs. It showed
+> **no edge over an equal-weight holding of the same stocks** (holdout Sharpe 1.35 vs 1.37; no
+> pre-registered test significant), confirmed the lower volatility and drawdown (holdout max
+> drawdown -20% vs -34%), and the 12% volatility target lowered returns in all three periods,
+> so the mid/small-cap default now runs without it. The table above uses the June 2026
+> conventions (252-day annualisation, Sharpe = (CAGR - rf) / vol, NIFTY price index,
+> buy-and-hold equal weight); on standard measures the midcap ensemble is 23.7% at a Sharpe of
+> 1.10. Full write-up: [`VALIDATION_2026_12.md`](VALIDATION_2026_12.md).
+
 **Honest interpretation:**
 - Large caps: beats NIFTY *risk-adjusted* but **does not beat equal-weight** ->
   this is **risk-managed beta**, not stock-selection skill. A market-neutral
   long/short of the same factors shows ~zero alpha.
-- Mid/small caps: beats equal-weight on a risk-adjusted basis, but a
-  sector-attribution test (section 5) shows this is **mostly sector/size allocation
-  plus risk control, not within-sector stock selection**: sector-neutralizing
+- Mid/small caps: beat equal-weight on a risk-adjusted basis in-sample, but **not in the
+  2009-2018 holdout**, so the reliable benefit is lower risk, not outperformance. The
+  sector-attribution test (section 5) agrees: the in-sample result is **mostly sector/size
+  allocation plus risk control, not within-sector stock selection**: sector-neutralizing
   the scores drops the long-only Sharpe from 1.25 to ~0.74 - essentially the
   equal-weight benchmark (0.72). A within-sector selection alpha survives
   (sector-neutral long/short Sharpe ~0.30) but is **marginal and
@@ -89,7 +101,8 @@ no look-ahead -> validate with DSR/PBO -> log forward signals -> execute (paper)
 - **Sector-neutral:** subtract each sector's mean score before ranking, so the
   book doesn't just bet on whichever sector ran.
 - **Vol targeting:** scale exposure so the portfolio's volatility ~ a target
-  (12%), de-risking when markets get turbulent.
+  (12%), de-risking when markets get turbulent. Off by default for mid/small caps since the
+  December 2026 validation: it reacted after volatility rose and lowered returns out of sample.
 - **Walk-forward + embargo:** retrain/rank on the past, test on the future;
   leave a gap (embargo >= the label horizon) so labels don't leak across the seam.
 - **Sharpe ratio:** (return - risk-free) / volatility. We use the 6.5% Indian
@@ -135,11 +148,12 @@ numbers were partly fictional.
   disclosed so the edge is not overstated as selection alpha.
 - **Survivorship:** midcap absolute returns are inflated. Stress test shows the
   edge over NIFTY survives a 6%/yr haircut, but the edge over equal-weight only
-  survives ~3%/yr (empirical small-cap bias is 1-4%/yr). The *relative* edge is
-  robust (phantom-delisting test); absolute magnitude needs paid point-in-time
-  data to confirm.
-- **Live track record is young:** the forward out-of-sample log began
-  2026-06-19 and is accruing; it must build up before real capital is justified.
+  survives ~3%/yr (empirical small-cap bias is 1-4%/yr). The in-sample relative result
+  survives the phantom-delisting test, but the edge over equal weight did not hold in the
+  2009-2018 holdout, and today's names held at equal weight returned 32.7%/yr there against
+  13.5% for the NIFTY Midcap 50. Absolute magnitude needs paid point-in-time data to confirm.
+- **Live track record is short:** the forward paper log covers 19-23 June 2026 only. The
+  December 2026 forward test (July-December 2026) is a backtest on new data, not live trading.
 - **Capacity:** midcap liquidity limits deployable size.
 - **Free data:** no point-in-time fundamentals, no historical news archive - so
   quality/value factors and news-sentiment alpha can't be *backtested* honestly
@@ -313,11 +327,36 @@ results, which is the point:
 
 ---
 
+## 5e. Out-of-sample validation (December 2026)
+
+The frozen June 2026 mid/small-cap strategy was run on 2009-2018 (price files cut at
+2018-12-31) and on July-December 2026 (after the last code change), against equal weight of
+the same eligible stocks rebalanced monthly net of costs, and the NIFTY 50 total return.
+
+| | 2019-2026 Sharpe | 2009-2018 Sharpe | 2009-2018 max DD | Jul-Dec 2026 return |
+|---|---|---|---|---|
+| Strategy, 12% target (June 2026) | 1.02 | 1.35 | -20.0% | +2.9% |
+| Strategy, no target (new default) | 1.09 | 1.46 | -19.4% | +4.1% |
+| Equal weight, monthly | 0.79 | 1.37 | -34.1% | -2.1% |
+| NIFTY 50 total return | 0.40 | 0.48 | -27.3% | +6.3% |
+
+Pre-registered holdout tests (Ledoit-Wolf, one-sided): selection vs equal weight with the same
+target z = 0.73; vs equal weight z = -0.13; without the target vs equal weight z = 0.49. None
+significant; the same on raw data and with jump-affected names removed. Scripts:
+`tools/validation/`; write-up: [`VALIDATION_2026_12.md`](VALIDATION_2026_12.md).
+
+---
+
 ## 6. Reproduce everything (one command each)
 
 ```bash
-# Honest evaluation + tearsheet + caveats
+# Honest evaluation + tearsheet + caveats (no volatility overlay for midsmall since Dec 2026)
 python main.py --evidence-pack --evidence-universe midsmall --start-date 2019-01-01 --end-date 2026-06-01
+
+# The June 2026 evidence exactly as committed (12% volatility overlay)
+python main.py --evidence-pack --evidence-universe midsmall --start-date 2019-01-01 --end-date 2026-06-01 --evidence-target-vol 0.12
+
+# Out-of-sample validation (December 2026): see tools/validation/README.md
 
 # Survivorship-bias bound (haircut sweep + phantom delistings)
 python main.py --survivorship --start-date 2019-01-01 --end-date 2026-06-01
@@ -344,26 +383,31 @@ and `data/live/<universe>/` (signals_log.csv, LIVE_TRACK_RECORD.md, ledger.json)
 - **Is it overfit?** Walk-forward + embargo, DSR (accounts for trials), PBO
   (combinatorial CV), sub-period stability, and a forward log. The large-cap PBO
   is 16%; for midcaps the quantile choice is unstable (PBO high). The long-only
-  outperformance is real but, per the sector-attribution test, comes mostly from
-  sector/size allocation rather than within-sector selection.
+  outperformance is real in-sample but, per the sector-attribution test, comes mostly from
+  sector/size allocation rather than within-sector selection, and a pre-registered
+  2009-2018 holdout found no edge over equal weight. The Sharpe being above zero is robust;
+  the edge over equal weight is not.
 - **How do you prevent look-ahead?** Three fixes in section 4, plus factor scores use
   only data up to each rebalance date.
 - **Why does it beat the market?** Risk-managed beta (large caps) + a
-  sector/size allocation tilt with strong risk control (midcaps). Within-sector
-  stock-selection alpha is weak; the edge is disciplined factor allocation,
-  bounded by survivorship.
+  sector/size allocation tilt with strong risk control (midcaps). Out of sample, most of the
+  midcap margin over NIFTY comes from the universe itself: equal weight of the same stocks
+  beats NIFTY too. Within-sector stock-selection alpha is weak; the edge is disciplined
+  factor allocation, bounded by survivorship.
 - **Can it auto-transfer profit to a bank?** No - SEBI/AML rules give brokers no
   withdrawal API; the system computes withdrawable profit and prints the manual
   steps.
 - **Is it deployable?** The execution engine is validated on paper with safety
   gates (dry-run default, kill-switch, order caps); real money is intentionally
-  gated until the forward record validates the strategy.
+  gated until the forward record validates the strategy. Since the holdout showed no edge
+  over equal weight, the case for real money would rest on lower risk, not outperformance.
 
 ---
 
 ## 8. Future work
-Point-in-time / delisting-inclusive data (removes survivorship); extending the
+Point-in-time / delisting-inclusive data (removes survivorship), for example a point-in-time
+universe built from NSE's historical index lists with `src/pit_universe.py`; extending the
 **validated, forward-only LLM overlay** (section 5c - now built for news
 sentiment) to filings/transcripts feature extraction; meta-labeling to size
-signals; and accruing the live forward record.
+signals; and restarting the live forward record.
 ```
