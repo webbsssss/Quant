@@ -31,7 +31,7 @@ import json
 import logging
 import os
 import re
-from typing import Dict, List, Optional, Sequence
+from collections.abc import Sequence
 
 import pandas as pd
 
@@ -122,7 +122,7 @@ class _FinBERTScorer:
             return lexicon_score(text)
 
 
-_FINBERT_SINGLETON: Optional[_FinBERTScorer] = None
+_FINBERT_SINGLETON: _FinBERTScorer | None = None
 
 
 def score_headlines(headlines: Sequence[str], backend: str = "lexicon") -> float:
@@ -179,7 +179,7 @@ def _build_sentiment_prompt(headlines: Sequence[str]) -> str:
     return f"Headlines:\n{joined}\n\nReturn the JSON sentiment object."
 
 
-def _parse_llm_score(text: str) -> Optional[float]:
+def _parse_llm_score(text: str) -> float | None:
     """Extract a sentiment score in [-1, 1] from an LLM response, or None."""
     if not text:
         return None
@@ -201,7 +201,7 @@ def _parse_llm_score(text: str) -> Optional[float]:
 
 
 def relevance_filter(headlines: Sequence[str], symbol: str,
-                     company: Optional[str] = None) -> List[str]:
+                     company: str | None = None) -> list[str]:
     """Keep headlines that plausibly mention the entity (light RAG relevance).
 
     Falls back to the full list if nothing matches, so the filter never silently
@@ -247,7 +247,7 @@ def llm_sentiment(headlines: Sequence[str], orchestrator=None) -> tuple[float, d
 # Headline fetch (free, recent only)
 # ------------------------------------------------------------------ #
 
-def fetch_headlines(symbol: str, company: Optional[str] = None, limit: int = 15) -> List[str]:
+def fetch_headlines(symbol: str, company: str | None = None, limit: int = 15) -> list[str]:
     """Recent headlines for a symbol from Google News RSS (free, no key).
 
     Returns at most `limit` headline strings. Recent only - this is a live
@@ -281,7 +281,7 @@ def _store_path(data_dir: str, symbol: str) -> str:
 
 
 def append_sentiment(data_dir: str, symbol: str, score: float, n_headlines: int,
-                     capture_date: Optional[pd.Timestamp] = None) -> None:
+                     capture_date: pd.Timestamp | None = None) -> None:
     """Append one timestamped sentiment row, de-duplicating by capture date."""
     capture_date = pd.Timestamp(capture_date or pd.Timestamp.today().normalize())
     path = _store_path(data_dir, symbol)
@@ -301,14 +301,14 @@ def append_sentiment(data_dir: str, symbol: str, score: float, n_headlines: int,
 
 def update_sentiment_store(symbols: Sequence[str], data_dir: str,
                            backend: str = "lexicon",
-                           capture_date: Optional[pd.Timestamp] = None,
-                           company_map: Optional[Dict[str, str]] = None) -> Dict[str, dict]:
+                           capture_date: pd.Timestamp | None = None,
+                           company_map: dict[str, str] | None = None) -> dict[str, dict]:
     """Fetch + score + append today's sentiment for each symbol.
 
     Returns a per-symbol dict of {score, n_headlines} for the captured day.
     """
     company_map = company_map or {}
-    out: Dict[str, dict] = {}
+    out: dict[str, dict] = {}
     for sym in symbols:
         heads = fetch_headlines(sym, company=company_map.get(sym))
         heads = relevance_filter(heads, sym, company=company_map.get(sym))

@@ -64,7 +64,7 @@ def test_triple_barrier_labels_structure_and_vol_scaling():
     assert list(df.columns) == ["symbol", "t0", "t_touch", "barrier", "ret",
                                 "label", "holding_days"]
     assert set(df["label"]).issubset({0, 1})
-    labels = dict(zip(df["symbol"], df["label"]))
+    labels = dict(zip(df["symbol"], df["label"], strict=False))
     assert labels.get("UP") == 1 and labels.get("DN") == 0
 
 

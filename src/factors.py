@@ -23,7 +23,6 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass
-from typing import Dict, Optional
 
 import numpy as np
 import pandas as pd
@@ -75,7 +74,7 @@ class FactorBuilder:
 
     def compute_mom_factor(
         self,
-        stock_returns: Dict[str, pd.Series],
+        stock_returns: dict[str, pd.Series],
         top_pct: float = 0.3,
         bottom_pct: float = 0.3,
     ) -> pd.Series:
@@ -136,8 +135,8 @@ class FactorBuilder:
     def build_factor_df(
         self,
         nifty50_close: pd.Series,
-        midcap_close: Optional[pd.Series] = None,
-        stock_returns: Optional[Dict[str, pd.Series]] = None,
+        midcap_close: pd.Series | None = None,
+        stock_returns: dict[str, pd.Series] | None = None,
     ) -> pd.DataFrame:
         """
         Build a DataFrame with columns [MKT, SMB, MOM].
@@ -173,7 +172,7 @@ def compute_factor_exposures(
     stock_returns: pd.Series,
     factor_df: pd.DataFrame,
     min_obs: int = 60,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     Regress stock returns on factors via OLS.
 
@@ -237,8 +236,8 @@ def compute_factor_exposures(
 def compute_residual_returns(
     stock_returns: pd.Series,
     factor_df: pd.DataFrame,
-    exposures: Optional[Dict[str, float]] = None,
-    rolling_window: Optional[int] = None,
+    exposures: dict[str, float] | None = None,
+    rolling_window: int | None = None,
 ) -> pd.Series:
     """
     Compute residual (idiosyncratic) returns: actual - factor-explained.
@@ -279,7 +278,7 @@ def compute_residual_returns(
 
 def load_or_build_factors(
     data_dir: str,
-    stock_data: Optional[Dict[str, pd.DataFrame]] = None,
+    stock_data: dict[str, pd.DataFrame] | None = None,
 ) -> pd.DataFrame:
     """
     Load factor returns from data/macro/factor_returns.csv if exists,

@@ -7,7 +7,6 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -162,7 +161,7 @@ class MarketImpactModel:
 def estimate_round_trip_cost_bps(
     order_value: float,
     adv_value: float,
-    model: Optional[MarketImpactModel] = None,
+    model: MarketImpactModel | None = None,
     segment: Segment = Segment.DELIVERY,
     brokerage_rate: float = 0.0003,
 ) -> float:

@@ -20,9 +20,7 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
-from plotly.subplots import make_subplots
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -37,8 +35,7 @@ from src.dashboard_data import (
     load_ohlcv,
     load_treasury,
 )
-from src.ui_components import header_bar, inject_css, kpi_cards
-from src.ui_theme import ACCENT, GREEN, RED, style_fig
+from src.ui_components import header_bar, inject_css, kpi_cards, price_chart
 
 st.set_page_config(page_title="Trading Control Center", layout="wide",
                    initial_sidebar_state="expanded")
@@ -133,23 +130,7 @@ with tabs[0]:
             st.info("Not enough cached data for this symbol.")
         else:
             ov = ind.compute_overlays(df)
-            fig = make_subplots(rows=2, cols=1, shared_xaxes=True,
-                                vertical_spacing=0.03, row_heights=[0.78, 0.22],
-                                subplot_titles=[f"{sym} price", "Volume"])
-            fig.add_trace(go.Candlestick(x=df.index, open=df["Open"], high=df["High"],
-                                         low=df["Low"], close=df["Close"], name=sym,
-                                         increasing_line_color=GREEN,
-                                         decreasing_line_color=RED), row=1, col=1)
-            for col, color in [("SMA50", ACCENT), ("SMA200", "#a855f7")]:
-                if col in ov and ov[col].notna().any():
-                    fig.add_trace(go.Scatter(x=ov.index, y=ov[col], name=col,
-                                             line=dict(color=color, width=1.2)), row=1, col=1)
-            vol_colors = [GREEN if c >= o else RED for c, o in zip(df["Close"], df["Open"])]
-            fig.add_trace(go.Bar(x=df.index, y=df["Volume"], marker_color=vol_colors,
-                                 showlegend=False), row=2, col=1)
-            style_fig(fig, height=520)
-            fig.update_layout(xaxis_rangeslider_visible=False,
-                              legend=dict(orientation="h", y=1.02, bgcolor="rgba(0,0,0,0)"))
+            fig = price_chart(df, ov, sym, overlays=("SMA50", "SMA200"), height=520)
             st.plotly_chart(fig, width="stretch")
 
 # ------------------------------------------------------------------ #
@@ -241,7 +222,16 @@ with tabs[3]:
             if broker == "dhan":
                 cmd.append("--i-understand-live")
         with st.spinner("Running cycle..."):
-            proc = subprocess.run(cmd, capture_output=True, text=True, cwd=str(Path(__file__).parent))
+            try:
+                proc = subprocess.run(
+                    cmd, capture_output=True, text=True,
+                    cwd=str(Path(__file__).parent), timeout=600,
+                )
+            except subprocess.TimeoutExpired:
+                st.error("Rebalance cycle timed out after 10 minutes and was killed.")
+                proc = None
+        if proc is None:
+            st.stop()
         out = (proc.stdout or "") + "\n" + (proc.stderr or "")
         # Surface the planned/placed order lines from the run.
         lines = [ln for ln in out.splitlines()

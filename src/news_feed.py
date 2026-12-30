@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +24,7 @@ MARKET_FEEDS = {
 }
 
 _CACHE_TTL_SECONDS = 300
-_cache: Dict[str, tuple] = {}
+_cache: dict[str, tuple] = {}
 
 
 def _get_cached(key: str):
@@ -39,7 +38,7 @@ def _set_cached(key: str, value) -> None:
     _cache[key] = (time.time(), value)
 
 
-def _parse_rss(url: str, source: str, limit: int) -> List[Dict]:
+def _parse_rss(url: str, source: str, limit: int) -> list[dict]:
     """Fetch an RSS URL and return up to `limit` {title, link, published, source}."""
     import requests
     from bs4 import BeautifulSoup
@@ -57,14 +56,14 @@ def _parse_rss(url: str, source: str, limit: int) -> List[Dict]:
     return out
 
 
-def market_news(limit_per_source: int = 15) -> List[Dict]:
+def market_news(limit_per_source: int = 15) -> list[dict]:
     """Combined market-wide headlines across MARKET_FEEDS (cached, best-effort)."""
     cache_key = f"market:{limit_per_source}"
     cached = _get_cached(cache_key)
     if cached is not None:
         return cached
 
-    items: List[Dict] = []
+    items: list[dict] = []
     for source, url in MARKET_FEEDS.items():
         try:
             items.extend(_parse_rss(url, source, limit_per_source))
@@ -74,8 +73,8 @@ def market_news(limit_per_source: int = 15) -> List[Dict]:
     return items
 
 
-def stock_news(symbol: str, company: Optional[str] = None, limit: int = 10,
-               with_sentiment: bool = True) -> List[Dict]:
+def stock_news(symbol: str, company: str | None = None, limit: int = 10,
+               with_sentiment: bool = True) -> list[dict]:
     """Recent per-stock headlines, optionally tagged with a sentiment score.
 
     Reuses the Google News RSS fetcher in news_sentiment so there is a single

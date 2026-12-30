@@ -789,13 +789,15 @@ class TradingModelManager:
             self.scalers[scaler_key] = joblib.load(file_path)
             logger.info(f"Loaded scaler {scaler_key} from {file_path}")
 
-def train_models_for_symbol(symbol_df, symbol_name, horizons=[5, 10, 20]):
+def train_models_for_symbol(symbol_df, symbol_name, horizons=None):
     """
      to train models for a single symbol across one or
     more forward-return horizons. Each horizon is passed through to the
     embargo gap used by `train_return_model` / `train_regime_model`, so the
     train/test split avoids label leakage from overlapping forward returns.
     """
+    if horizons is None:
+        horizons = [5, 10, 20]
     model_manager = TradingModelManager()
 
     for horizon in horizons:

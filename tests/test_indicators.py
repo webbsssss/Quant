@@ -31,9 +31,9 @@ def test_overlays_present():
 def test_oscillators_groups():
     osc = ind.compute_oscillators(_ohlcv())
     assert "RSI14" in osc["RSI"].columns
-    assert set(["MACD", "Signal", "Hist"]).issubset(osc["MACD"].columns)
-    assert set(["%K", "%D"]).issubset(osc["Stochastic"].columns)
-    assert set(["ADX", "+DI", "-DI"]).issubset(osc["ADX"].columns)
+    assert {"MACD", "Signal", "Hist"}.issubset(osc["MACD"].columns)
+    assert {"%K", "%D"}.issubset(osc["Stochastic"].columns)
+    assert {"ADX", "+DI", "-DI"}.issubset(osc["ADX"].columns)
     rsi = osc["RSI"]["RSI14"].dropna()
     assert (rsi.between(0, 100)).all()
 
@@ -50,5 +50,5 @@ def test_candlestick_patterns_runs():
     pats = ind.candlestick_patterns(_ohlcv(), lookback=10)
     assert isinstance(pats, list)
     for p in pats:
-        assert set(["date", "pattern", "signal"]).issubset(p.keys())
+        assert {"date", "pattern", "signal"}.issubset(p.keys())
         assert p["signal"] in ("bullish", "bearish")

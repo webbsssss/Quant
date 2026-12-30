@@ -661,7 +661,7 @@ class IndianMarketDataCollector:
             logger.warning(f"No sector map file at {path}.")
             return None
         try:
-            with open(path, "r") as f:
+            with open(path) as f:
                 return json.load(f)
         except Exception as e:
             logger.error(f"Failed to load sector map: {e}")
@@ -750,7 +750,7 @@ class IndianMarketDataCollector:
             )
             return None
         try:
-            with open(path, "r") as f:
+            with open(path) as f:
                 data = json.load(f)
             if "snapshots" not in data or not data["snapshots"]:
                 logger.warning(f"Universe file {path} has no snapshots.")

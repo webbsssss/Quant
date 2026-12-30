@@ -5,7 +5,6 @@ Feature engineering.
 import logging
 import os
 import re
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -316,7 +315,7 @@ class FeatureEngineer:
             return None
         try:
             import json
-            with open(path, "r") as f:
+            with open(path) as f:
                 return json.load(f)
         except Exception as e:
             logger.error(f"Failed to load sector map: {e}")
@@ -485,7 +484,7 @@ class FeatureEngineer:
     def add_factor_adjusted_target(
         self,
         stock_df: pd.DataFrame,
-        factor_df: Optional[pd.DataFrame] = None,
+        factor_df: pd.DataFrame | None = None,
         horizon: int = 20,
     ) -> pd.DataFrame:
         """
@@ -646,11 +645,13 @@ class FeatureEngineer:
 
         return merged
 
-    def create_target_variables(self, df, forward_periods=[1, 5, 10, 20]):
+    def create_target_variables(self, df, forward_periods=None):
         """
         Create target variables for prediction.
         forward_periods: list of periods (in days) for forward returns.
         """
+        if forward_periods is None:
+            forward_periods = [1, 5, 10, 20]
         data = df.copy()
 
         for period in forward_periods:

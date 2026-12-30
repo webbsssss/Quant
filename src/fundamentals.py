@@ -7,7 +7,6 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -31,52 +30,52 @@ class FundamentalSnapshot:
     """Single-point fundamental metrics for a stock."""
 
     symbol: str
-    date: Optional[str]
+    date: str | None
 
     # Valuation
-    pe_trailing: Optional[float] = None
-    pe_forward: Optional[float] = None
-    pb_ratio: Optional[float] = None
-    ps_ratio: Optional[float] = None
-    ev_ebitda: Optional[float] = None
+    pe_trailing: float | None = None
+    pe_forward: float | None = None
+    pb_ratio: float | None = None
+    ps_ratio: float | None = None
+    ev_ebitda: float | None = None
 
     # Profitability
-    roe: Optional[float] = None
-    roa: Optional[float] = None
-    roic: Optional[float] = None
-    gross_margin: Optional[float] = None
-    operating_margin: Optional[float] = None
-    net_margin: Optional[float] = None
+    roe: float | None = None
+    roa: float | None = None
+    roic: float | None = None
+    gross_margin: float | None = None
+    operating_margin: float | None = None
+    net_margin: float | None = None
 
     # Growth (trailing 12m vs prior 12m)
-    revenue_growth: Optional[float] = None
-    earnings_growth: Optional[float] = None
-    fcf_growth: Optional[float] = None
+    revenue_growth: float | None = None
+    earnings_growth: float | None = None
+    fcf_growth: float | None = None
 
     # Financial Health
-    debt_to_equity: Optional[float] = None
-    current_ratio: Optional[float] = None
-    interest_coverage: Optional[float] = None
+    debt_to_equity: float | None = None
+    current_ratio: float | None = None
+    interest_coverage: float | None = None
 
     # Cash Flow
-    fcf_yield: Optional[float] = None
-    ocf_yield: Optional[float] = None
-    capex_ratio: Optional[float] = None
+    fcf_yield: float | None = None
+    ocf_yield: float | None = None
+    capex_ratio: float | None = None
 
     # Quality
-    accruals_ratio: Optional[float] = None
-    asset_turnover: Optional[float] = None
-    inventory_turnover: Optional[float] = None
+    accruals_ratio: float | None = None
+    asset_turnover: float | None = None
+    inventory_turnover: float | None = None
 
     # Dividend
-    dividend_yield: Optional[float] = None
-    payout_ratio: Optional[float] = None
+    dividend_yield: float | None = None
+    payout_ratio: float | None = None
 
     # Size
-    market_cap: Optional[float] = None
-    enterprise_value: Optional[float] = None
+    market_cap: float | None = None
+    enterprise_value: float | None = None
 
-    def to_dict(self) -> Dict[str, Optional[float]]:
+    def to_dict(self) -> dict[str, float | None]:
         return {
             "pe_trailing": self.pe_trailing,
             "pe_forward": self.pe_forward,
@@ -114,7 +113,7 @@ class FundamentalSnapshot:
 class FundamentalDataFetcher:
     """Fetch fundamental data for Indian equities via yfinance."""
 
-    def __init__(self, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: str | None = None):
         self.cache_dir = cache_dir or os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
             "data", "fundamentals"
@@ -156,10 +155,10 @@ class FundamentalDataFetcher:
     def _parse_snapshot(
         self,
         symbol: str,
-        info: Dict,
-        income_stmt: Optional[pd.DataFrame],
-        balance_sheet: Optional[pd.DataFrame],
-        cash_flow: Optional[pd.DataFrame],
+        info: dict,
+        income_stmt: pd.DataFrame | None,
+        balance_sheet: pd.DataFrame | None,
+        cash_flow: pd.DataFrame | None,
     ) -> FundamentalSnapshot:
         """Parse raw financial data into structured snapshot."""
 
@@ -267,7 +266,7 @@ class FundamentalDataFetcher:
         self,
         snap: FundamentalSnapshot,
         cash_flow: pd.DataFrame,
-        income_stmt: Optional[pd.DataFrame],
+        income_stmt: pd.DataFrame | None,
     ) -> FundamentalSnapshot:
         """Extract metrics from cash flow statement."""
 
@@ -323,13 +322,13 @@ class FundamentalFeatureEngineer:
     """
 
     def __init__(self):
-        self.history: Dict[str, List[FundamentalSnapshot]] = {}
+        self.history: dict[str, list[FundamentalSnapshot]] = {}
 
     def compute_features(
         self,
         snapshot: FundamentalSnapshot,
-        cross_sectional_stats: Optional[Dict[str, Tuple[float, float]]] = None,
-    ) -> Dict[str, float]:
+        cross_sectional_stats: dict[str, tuple[float, float]] | None = None,
+    ) -> dict[str, float]:
         """
         Convert raw fundamental snapshot into ML-ready features.
 
@@ -369,7 +368,7 @@ class FundamentalFeatureEngineer:
 
         return features
 
-    def _quality_score(self, d: Dict) -> Dict[str, float]:
+    def _quality_score(self, d: dict) -> dict[str, float]:
         """Business quality composite (higher = better)."""
         score = 0
         count = 0
@@ -394,7 +393,7 @@ class FundamentalFeatureEngineer:
 
         return {"fund_quality_score": score / max(count, 1)}
 
-    def _value_score(self, d: Dict) -> Dict[str, float]:
+    def _value_score(self, d: dict) -> dict[str, float]:
         """Value composite (higher = cheaper)."""
         score = 0
         count = 0
@@ -421,7 +420,7 @@ class FundamentalFeatureEngineer:
 
         return {"fund_value_score": score / max(count, 1)}
 
-    def _growth_score(self, d: Dict) -> Dict[str, float]:
+    def _growth_score(self, d: dict) -> dict[str, float]:
         """Growth momentum composite."""
         score = 0
         count = 0
@@ -438,7 +437,7 @@ class FundamentalFeatureEngineer:
 
         return {"fund_growth_score": score / max(count, 1) if count > 0 else 0}
 
-    def _health_score(self, d: Dict) -> Dict[str, float]:
+    def _health_score(self, d: dict) -> dict[str, float]:
         """Financial health composite."""
         score = 0
         count = 0
@@ -469,7 +468,7 @@ class FundamentalFeatureEngineer:
 #  Functions
 # ------------------------------------------------------------------ #
 
-def fetch_fundamental_features(symbol: str) -> Dict[str, float]:
+def fetch_fundamental_features(symbol: str) -> dict[str, float]:
     """
     One-shot function: fetch fundamentals and engineer features.
 
@@ -484,7 +483,7 @@ def fetch_fundamental_features(symbol: str) -> Dict[str, float]:
     engineer = FundamentalFeatureEngineer()
     return engineer.compute_features(snapshot)
 
-def fetch_multiple_fundamentals(symbols: List[str]) -> pd.DataFrame:
+def fetch_multiple_fundamentals(symbols: list[str]) -> pd.DataFrame:
     """
     Fetch fundamentals for multiple symbols and return as DataFrame.
 
@@ -503,7 +502,7 @@ def fetch_multiple_fundamentals(symbols: List[str]) -> pd.DataFrame:
         snapshots[sym] = fetcher.fetch(sym)
 
     # Compute cross-sectional stats for z-scoring
-    all_values: Dict[str, List[float]] = {}
+    all_values: dict[str, list[float]] = {}
     for snap in snapshots.values():
         for key, val in snap.to_dict().items():
             if val is not None and np.isfinite(val):

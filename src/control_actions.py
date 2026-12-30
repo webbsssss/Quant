@@ -8,7 +8,6 @@ here as plain functions with unit tests. The UI layer just renders these.
 from __future__ import annotations
 
 import os
-from typing import Dict, List, Optional
 
 from .allocation import allocate_shares
 
@@ -22,7 +21,7 @@ def dhan_credentials_present() -> bool:
     return bool(os.environ.get("DHAN_CLIENT_ID") and os.environ.get("DHAN_ACCESS_TOKEN"))
 
 
-def broker_status() -> Dict[str, object]:
+def broker_status() -> dict[str, object]:
     """Summarise which execution path the control center will use."""
     live = dhan_credentials_present()
     return {
@@ -36,11 +35,11 @@ def broker_status() -> Dict[str, object]:
     }
 
 
-def compute_rebalance(target_weights: Dict[str, float],
-                      current_qty: Dict[str, int],
-                      prices: Dict[str, float],
+def compute_rebalance(target_weights: dict[str, float],
+                      current_qty: dict[str, int],
+                      prices: dict[str, float],
                       capital: float,
-                      min_order_value: float = 1000.0) -> List[Dict]:
+                      min_order_value: float = 1000.0) -> list[dict]:
     """Orders needed to move current holdings to the target weights.
 
     Long-only: positions not in the target are sold to zero; held names are
@@ -48,7 +47,7 @@ def compute_rebalance(target_weights: Dict[str, float],
     so the UI preview matches what the engine would actually do. Returns a list
     of {symbol, side, quantity, value, reason}, dust trades filtered out.
     """
-    orders: List[Dict] = []
+    orders: list[dict] = []
     targets = {s: w for s, w in target_weights.items() if w and w > 0}
 
     # Exits first: held but not in target.
@@ -78,7 +77,7 @@ def compute_rebalance(target_weights: Dict[str, float],
     return orders
 
 
-def add_funds_steps(amount: Optional[float] = None) -> List[str]:
+def add_funds_steps(amount: float | None = None) -> list[str]:
     """Manual steps to add money to the Dhan trading account."""
     amt = f"Rs {amount:,.0f}" if amount else "the amount"
     return [
@@ -89,7 +88,7 @@ def add_funds_steps(amount: Optional[float] = None) -> List[str]:
     ]
 
 
-def withdraw_funds_steps(amount: Optional[float] = None) -> List[str]:
+def withdraw_funds_steps(amount: float | None = None) -> list[str]:
     """Manual steps to withdraw money to the linked bank account."""
     amt = f"Rs {amount:,.2f}" if amount else "the amount"
     return [

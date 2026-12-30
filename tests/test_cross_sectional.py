@@ -239,7 +239,7 @@ def test_no_trade_band_skips_subthreshold_trades_and_band_zero_is_identical():
     idx = pd.bdate_range("2021-01-01", periods=10)
     syms = [f"N{i}" for i in range(5)]
     close = pd.DataFrame(100.0, index=idx, columns=syms)
-    adv = {s: 1e6 for s in syms}
+    adv = dict.fromkeys(syms, 1000000.0)
     tw = pd.DataFrame(0.0, index=[idx[2], idx[6]], columns=syms)
     tw.loc[idx[2]] = [0.25, 0.25, 0.25, 0.25, 0.0]
     tw.loc[idx[6]] = [0.24, 0.24, 0.24, 0.24, 0.04]   # every name moves <= 0.04

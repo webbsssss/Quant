@@ -19,7 +19,6 @@ exit).
 from __future__ import annotations
 
 import itertools
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -36,8 +35,8 @@ def _aligned_closes(bars_a: pd.DataFrame, bars_b: pd.DataFrame):
     return bars_a["Close"].reindex(idx), bars_b["Close"].reindex(idx), idx
 
 
-def select_pairs(bars_by_symbol: Dict[str, pd.DataFrame], top_n: int = 5,
-                 min_obs: int = 200) -> List[Tuple[str, str, float]]:
+def select_pairs(bars_by_symbol: dict[str, pd.DataFrame], top_n: int = 5,
+                 min_obs: int = 200) -> list[tuple[str, str, float]]:
     """Rank symbol pairs by the correlation of their intraday log returns and
     return the top_n most correlated, as (symbol_a, symbol_b, correlation)."""
     syms = [s for s, b in bars_by_symbol.items() if b is not None and not b.empty]
@@ -93,8 +92,8 @@ def pair_positions(a_close: pd.Series, b_close: pd.Series, days: pd.Series,
     return s
 
 
-def backtest_pairs(bars_by_symbol: Dict[str, pd.DataFrame],
-                   pairs: Optional[List[Tuple[str, str]]] = None, *,
+def backtest_pairs(bars_by_symbol: dict[str, pd.DataFrame],
+                   pairs: list[tuple[str, str]] | None = None, *,
                    top_n: int = 5, lookback: int = 20, entry_z: float = 2.0,
                    exit_z: float = 0.5, spread_bps: float = 10.0,
                    brokerage_rate: float = 0.0003, rf_annual: float = 0.065) -> dict:
@@ -110,8 +109,8 @@ def backtest_pairs(bars_by_symbol: Dict[str, pd.DataFrame],
     if not pairs:
         return {"n_pairs": 0, "note": "no pairs found", "equity": pd.Series(dtype=float)}
 
-    net_by_day: Dict = {}
-    gross_by_day: Dict = {}
+    net_by_day: dict = {}
+    gross_by_day: dict = {}
     all_days = set()
     n = len(pairs)
     n_trans = 0

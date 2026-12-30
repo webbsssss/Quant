@@ -13,7 +13,7 @@ existing backtester, so it is consistent with the headline results.
 
 from __future__ import annotations
 
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 import pandas as pd
 
@@ -23,8 +23,8 @@ DEFAULT_AUM_LEVELS = [1e6, 1e7, 2.5e7, 5e7, 1e8, 2.5e8, 5e8, 1e9]
 
 
 def capacity_sweep(price_dict, start_date, end_date,
-                   cfg: Optional[CrossSectionalConfig] = None,
-                   aum_levels: Optional[Sequence[float]] = None,
+                   cfg: CrossSectionalConfig | None = None,
+                   aum_levels: Sequence[float] | None = None,
                    rf_annual: float = 0.065, market_close=None, sector_map=None,
                    cost_model=None) -> pd.DataFrame:
     """Net performance of the strategy at each AUM level (rows ordered by AUM)."""

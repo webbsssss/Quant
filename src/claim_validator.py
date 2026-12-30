@@ -14,7 +14,7 @@ Used by the forward-only news/sentiment overlay; it has no role in the backtest.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 def _sign(x: float) -> int:
@@ -33,7 +33,7 @@ class ClaimRule:
     kind: str = "numeric"          # "numeric" | "sign" | "category" | "ordinal"
     tol: float = 0.34              # numeric: max |claim-computed|; ordinal: max index distance
     severity: float = 1.0          # weight in the trust score
-    categories: Optional[List[str]] = None   # ordered labels for "ordinal"
+    categories: list[str] | None = None   # ordered labels for "ordinal"
 
 
 @dataclass
@@ -48,9 +48,9 @@ class ClaimResult:
 
 @dataclass
 class ValidationReport:
-    results: List[ClaimResult] = field(default_factory=list)
+    results: list[ClaimResult] = field(default_factory=list)
     trust_score: float = 1.0
-    sanitized: Dict[str, Any] = field(default_factory=dict)
+    sanitized: dict[str, Any] = field(default_factory=dict)
 
     @property
     def n_contradicted(self) -> int:
@@ -90,8 +90,8 @@ def _check_rule(rule: ClaimRule, claimed: Any, computed: Any) -> ClaimResult:
                        agrees=agrees, note=note)
 
 
-def validate_claims(claims: Dict[str, Any], computed: Dict[str, Any],
-                    rules: List[ClaimRule]) -> ValidationReport:
+def validate_claims(claims: dict[str, Any], computed: dict[str, Any],
+                    rules: list[ClaimRule]) -> ValidationReport:
     """Validate `claims` against `computed` using `rules`.
 
     trust_score is the severity-weighted fraction of *checkable* claims that
@@ -99,8 +99,8 @@ def validate_claims(claims: Dict[str, Any], computed: Dict[str, Any],
     for any rule with a computed reference that is missing or contradicted in
     the claims, substitutes the computed value.
     """
-    results: List[ClaimResult] = []
-    sanitized: Dict[str, Any] = dict(claims)
+    results: list[ClaimResult] = []
+    sanitized: dict[str, Any] = dict(claims)
     w_total = w_agree = 0.0
     for rule in rules:
         res = _check_rule(rule, claims.get(rule.claim_key), computed.get(rule.computed_key))

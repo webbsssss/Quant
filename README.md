@@ -9,6 +9,12 @@ than headline returns.
 > For a one-page architecture overview, headline results, definitions, and the
 > reproduction commands, see **[`docs/PROJECT_OVERVIEW.md`](docs/PROJECT_OVERVIEW.md)**.
 
+> **Out-of-sample validation (December 2026):** on 2009-2018 and July-December 2026 data the
+> mid/small-cap strategy kept its lower volatility and drawdown but did not beat an
+> equal-weight holding of the same stocks, and its 12% volatility target lowered returns, so
+> that target is now off by default for mid/small caps. See
+> **[`docs/VALIDATION_2026_12.md`](docs/VALIDATION_2026_12.md)**.
+
 ## Quick Start - set up and reproduce
 
 ```bash
@@ -23,7 +29,9 @@ python main.py --collect-data --symbols RELIANCE,TCS,HDFCBANK,INFY,ICICIBANK
 # 3. Run the test suite (acts as a self-check)
 python -m pytest tests/ -q
 
-# 4. Reproduce the headline evidence (writes data/results/EVIDENCE_*.md + tearsheet)
+# 4. Reproduce the headline evidence (writes data/results/EVIDENCE_*.md + tearsheet).
+#    Mid/small caps run without the volatility overlay since Dec 2026; add
+#    --evidence-target-vol 0.12 to reproduce the committed June 2026 files.
 python main.py --evidence-pack --evidence-universe midsmall --start-date 2019-01-01 --end-date 2026-06-01
 
 # 5. Bound the survivorship bias on the midcap result

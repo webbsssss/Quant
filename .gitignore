@@ -31,6 +31,8 @@ data/fundamentals/
 data/universe/
 data/intraday/
 data/trading_log.db
+# Validation run outputs (daily returns; regenerate with tools/validation/)
+data/validation/
 
 # OS / editor cruft
 .DS_Store

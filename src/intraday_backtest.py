@@ -16,7 +16,7 @@ not wired to live trading and has no validated edge.
 from __future__ import annotations
 
 import logging
-from typing import Callable, Dict
+from collections.abc import Callable
 
 import pandas as pd
 
@@ -66,7 +66,7 @@ def _simulate_exit(db, start_loc, entry, direction, atr, sl_mult, tp_mult):
     return last_close
 
 
-def backtest_intraday(bars_by_symbol: Dict[str, pd.DataFrame],
+def backtest_intraday(bars_by_symbol: dict[str, pd.DataFrame],
                       signal_fn: Callable = opening_range_breakout, *,
                       range_minutes: int = 15, long_only: bool = True,
                       spread_bps: float = 10.0, brokerage_rate: float = 0.0003,
@@ -85,8 +85,8 @@ def backtest_intraday(bars_by_symbol: Dict[str, pd.DataFrame],
     active_syms = [s for s, b in bars_by_symbol.items() if b is not None and not b.empty]
     n_syms = max(1, len(active_syms))
     trades = []
-    daily_net: Dict = {}
-    daily_gross: Dict = {}
+    daily_net: dict = {}
+    daily_gross: dict = {}
     all_days = set()
 
     for sym in active_syms:
@@ -173,7 +173,7 @@ def backtest_intraday(bars_by_symbol: Dict[str, pd.DataFrame],
 
 
 
-def backtest_intraday_positions(bars_by_symbol: Dict[str, pd.DataFrame],
+def backtest_intraday_positions(bars_by_symbol: dict[str, pd.DataFrame],
                                 signal_fn: Callable, *, spread_bps: float = 10.0,
                                 brokerage_rate: float = 0.0003,
                                 segment: Segment = Segment.INTRADAY,
@@ -190,8 +190,8 @@ def backtest_intraday_positions(bars_by_symbol: Dict[str, pd.DataFrame],
     one_side = round_trip_cost_rate(spread_bps, brokerage_rate, segment) / 2.0
     active = [s for s, b in bars_by_symbol.items() if b is not None and not b.empty]
     n = max(1, len(active))
-    net_by_day: Dict = {}
-    gross_by_day: Dict = {}
+    net_by_day: dict = {}
+    gross_by_day: dict = {}
     all_days = set()
     n_trans = 0
 

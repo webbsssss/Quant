@@ -204,7 +204,7 @@ class TestCrossSectionalRanks(unittest.TestCase):
     def test_momentum_features_added(self):
         d = self._make_dict([10, 20])
         out = self.eng.add_cross_sectional_ranks(d)
-        for sym, df in out.items():
+        for _sym, df in out.items():
             self.assertIn("mom_21d", df.columns)
             self.assertIn("mom_252_21d", df.columns)
             self.assertIn("rank_mom_21d", df.columns)

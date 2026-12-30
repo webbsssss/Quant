@@ -45,7 +45,7 @@ CREDS = BrokerCredentials(api_key="x", api_secret="y", environment="paper")
 
 
 def _engine(adapter, **cfg):
-    base = dict(market_hours_only=False, dry_run=True)
+    base = {"market_hours_only": False, "dry_run": True}
     base.update(cfg)
     return LiveExecutionEngine(adapter, CREDS, "tok", config=ExecutionConfig(**base))
 

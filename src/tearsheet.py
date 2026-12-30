@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import Dict, Optional
 
 import numpy as np
 import pandas as pd
@@ -20,9 +19,9 @@ logger = logging.getLogger(__name__)
 TRADING_DAYS = 252
 
 
-def annual_returns_table(curves: Dict[str, pd.Series]) -> pd.DataFrame:
+def annual_returns_table(curves: dict[str, pd.Series]) -> pd.DataFrame:
     """Calendar-year total return for each equity curve (rows=year, cols=name)."""
-    out: Dict[str, pd.Series] = {}
+    out: dict[str, pd.Series] = {}
     for name, eq in curves.items():
         eq = eq.astype(float).dropna()
         if eq.empty:
@@ -46,7 +45,7 @@ def rolling_sharpe(returns: pd.Series, window: int = TRADING_DAYS,
     return (mean / sd) * math.sqrt(TRADING_DAYS)
 
 
-def subperiod_table(curves: Dict[str, pd.Series], rf_annual: float = 0.065,
+def subperiod_table(curves: dict[str, pd.Series], rf_annual: float = 0.065,
                     n_periods: int = 2) -> pd.DataFrame:
     """Annualised Sharpe of each curve across `n_periods` equal time slices.
 
@@ -66,7 +65,7 @@ def subperiod_table(curves: Dict[str, pd.Series], rf_annual: float = 0.065,
     for name, eq in curves.items():
         eq = eq.astype(float).dropna()
         sl = {}
-        for i, ch in enumerate(chunks):
+        for _i, ch in enumerate(chunks):
             seg = eq.reindex(pd.DatetimeIndex(ch)).dropna()
             if len(seg) > 5:
                 stats = performance_stats(equity_to_returns(seg), rf_annual)
@@ -76,9 +75,9 @@ def subperiod_table(curves: Dict[str, pd.Series], rf_annual: float = 0.065,
     return pd.DataFrame(rows).T
 
 
-def build_tearsheet(curves: Dict[str, pd.Series], out_path: str,
+def build_tearsheet(curves: dict[str, pd.Series], out_path: str,
                     rf_annual: float = 0.065,
-                    title: str = "Strategy Tearsheet") -> Optional[str]:
+                    title: str = "Strategy Tearsheet") -> str | None:
     """Render equity / drawdown / rolling-Sharpe panels to `out_path` (PNG).
 
     Returns the path on success, or None if matplotlib is unavailable.

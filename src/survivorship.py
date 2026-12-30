@@ -20,7 +20,6 @@ remove this bias with free data, but we can bound it two ways:
 from __future__ import annotations
 
 import logging
-from typing import Dict, List
 
 import numpy as np
 import pandas as pd
@@ -43,9 +42,9 @@ def apply_return_haircut(equity: pd.Series, annual_haircut: float,
     return out
 
 
-def survivorship_sweep(strategy_eq: pd.Series, benchmarks: Dict[str, pd.Series],
+def survivorship_sweep(strategy_eq: pd.Series, benchmarks: dict[str, pd.Series],
                        rf_annual: float = 0.065,
-                       haircuts: List[float] = None) -> pd.DataFrame:
+                       haircuts: list[float] = None) -> pd.DataFrame:
     """Strategy stats after applying each annual haircut, vs benchmark CAGRs.
 
     Only the strategy is haircut (the conservative direction); benchmarks are
@@ -82,7 +81,7 @@ def breakeven_haircut(sweep: pd.DataFrame, benchmark_col: str) -> float:
 
 
 def phantom_delisting_panel(template_index: pd.DatetimeIndex, n: int,
-                            seed: int = 0) -> Dict[str, pd.DataFrame]:
+                            seed: int = 0) -> dict[str, pd.DataFrame]:
     """Synthetic 'would-be-delisted' names: steady decliners that flatline.
 
     Each has a strong negative drift and 'dies' (price frozen) partway through,
@@ -91,7 +90,7 @@ def phantom_delisting_panel(template_index: pd.DatetimeIndex, n: int,
     """
     rng = np.random.default_rng(seed)
     T = len(template_index)
-    out: Dict[str, pd.DataFrame] = {}
+    out: dict[str, pd.DataFrame] = {}
     for i in range(n):
         drift = rng.uniform(-0.0050, -0.0025)        # persistent decline
         rets = rng.normal(drift, 0.020, T)

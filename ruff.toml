@@ -20,7 +20,22 @@ extend-exclude = ["venv", ".venv", "data", "models", "__pycache__", ".pytest_cac
 # E9 = syntax errors
 # I  = import sorting (isort)
 # W  = pycodestyle warnings (trailing/blank-line whitespace)
-select = ["F", "E9", "I", "W"]
+# E  = pycodestyle errors (incl. E501 line-too-long)
+# B  = flake8-bugbear (likely bugs: mutable defaults, zip strict, ...)
+# UP = pyupgrade (modernize syntax for target-version)
+# C4 = flake8-comprehensions (simplify dict()/list()/set() calls)
+select = ["F", "E9", "I", "W", "E", "B", "UP", "C4"]
+
+# E501 (line-too-long) is intentionally deferred: enforcing the 100-col limit
+# across the existing codebase is a large, mechanical formatting pass best done
+# with `ruff format` in a dedicated change, not mixed into behaviour fixes.
+ignore = ["E501"]
+
+# Tests insert the repo root onto sys.path at import time (a deliberate,
+# well-contained pattern), which places a "from src..." import after executable
+# module-level code. E402 is therefore expected here and not worth churning.
+[lint.per-file-ignores]
+"tests/**" = ["E402"]
 
 [lint.isort]
 known-first-party = ["src"]

@@ -18,12 +18,12 @@ be deployed by overweighting a name past its target is left idle on purpose.
 
 from __future__ import annotations
 
-from typing import Dict, Mapping
+from collections.abc import Mapping
 
 
 def allocate_shares(target_weights: Mapping[str, float],
                     prices: Mapping[str, float],
-                    capital: float) -> Dict[str, int]:
+                    capital: float) -> dict[str, int]:
     """Whole-share counts approximating ``target_weights`` within ``capital``.
 
     Args:
@@ -39,7 +39,7 @@ def allocate_shares(target_weights: Mapping[str, float],
         than one share above its fair value, and the cash spent never exceeds
         ``capital``.
     """
-    qty: Dict[str, int] = {s: 0 for s in target_weights}
+    qty: dict[str, int] = dict.fromkeys(target_weights, 0)
     if capital <= 0:
         return qty
 
