@@ -12,27 +12,43 @@ from src.tearsheet import annual_returns_table, build_tearsheet, subperiod_table
 
 logger = logging.getLogger(__name__)
 
-def run_evidence_pack(start_date, end_date, universe="extended", cs_ensemble=False):
+def resolve_target_vol(profile_target_vol, override=None):
+    """Volatility target for the evidence pack: None uses the universe profile's
+    setting, 0 (or less) turns the overlay off, a positive value is used as given."""
+    if override is None:
+        return profile_target_vol
+    return float(override) if override > 0 else None
+
+
+def run_evidence_pack(start_date, end_date, universe="extended", cs_ensemble=False,
+                      target_vol=None):
     """Reproducible evidence pack: runs the canonical strategy for a universe,
     then assembles a tearsheet, calendar-year + sub-period stability tables, a
     survivorship-haircut bound, and a consolidated EVIDENCE file with the exact
     reproduction command and honest, universe-specific caveats.
+
+    target_vol: None = the universe profile's overlay setting (none for midsmall
+    since the December 2026 validation); 0 = off; e.g. 0.12 reproduces the June
+    2026 mid/small-cap evidence, which used a 12% target.
     """
     logger.info("=" * 60)
     logger.info(f"STEP: REPRODUCIBLE EVIDENCE PACK ({universe})")
     logger.info("=" * 60)
 
     _, _, prof_cfg, cost_tier = _strategy_profile(universe)
+    tv = resolve_target_vol(prof_cfg.target_vol, target_vol)
     is_mid = (universe == "midsmall")
     label = "midsmall" if is_mid else "extended"
     suffix = f"_{label}"
     univ_name = "Mid/Small-cap" if is_mid else "Large/Mid-cap (extended)"
     repro_cmd = (f"python main.py --evidence-pack --evidence-universe {universe} "
                  f"--start-date {start_date} --end-date {end_date}")
+    if target_vol is not None:
+        repro_cmd += f" --evidence-target-vol {target_vol:g}"
 
     report = run_cross_sectional_report(
         start_date=start_date, end_date=end_date,
-        long_short=False, target_vol=0.12, top_quantile=0.20,
+        long_short=False, target_vol=tv, top_quantile=0.20,
         residual_momentum=True, sector_neutral=prof_cfg.sector_neutral,
         universe=universe, cost_tier=cost_tier, cs_ensemble=cs_ensemble,
     )
@@ -95,24 +111,29 @@ def run_evidence_pack(start_date, end_date, universe="extended", cs_ensemble=Fal
         f"`data/macro/nifty50_index.csv`. Strategy: residual-momentum + low-vol"
         f"{', sector-neutral' if prof_cfg.sector_neutral else ''}, long-only, "
         f"{'top-quantile ENSEMBLE (blend of 10-30%)' if cs_ensemble else 'top 20%'}, "
-        f"12% vol target, monthly rebalance; {cost_tier}-cap cost tier. "
-        f"Benchmarks gross of costs; strategy net.",
+        f"{f'{tv:.0%} vol target' if tv else 'no volatility overlay'}, monthly rebalance; "
+        f"{cost_tier}-cap cost tier. Benchmarks gross of costs; strategy net.",
         "",
         report.to_markdown("Headline performance & overfitting diagnostics").split("\n", 1)[1],
     ]
     if cs_ensemble:
+        tbl = report.table()
+        single = next((k for k in curves if k.endswith("[single-config]")), None)
+        sr_ens = float(tbl.loc[primary, "sharpe"])
+        sr_single = float(tbl.loc[single, "sharpe"]) if single else float("nan")
+        pbo = report.pbo.get("pbo", float("nan"))
         lines += [
             "## Why the ensemble is the headline",
             "",
             "The headline strategy is the **top-quantile ensemble** - an equal blend "
             "of the 10/15/20/25/30% cut-offs - not a single hand-picked quantile. On "
             "this universe the *single-config* quantile choice carries a **Probability "
-            "of Backtest Overfitting of ~82%**: the cut-off that looks best in-sample "
-            "very likely disappoints out-of-sample. The ensemble removes that selection "
-            "entirely - it captures ~97% of the best single config's Sharpe (1.21 vs "
-            "1.25) at slightly lower turnover, with no fragile hyperparameter to pick. "
-            "The single-config curve is retained below for comparison; see the "
-            "sub-period stability table for the robustness payoff.",
+            f"of Backtest Overfitting of {pbo:.0%}**: the estimated chance that the "
+            "cut-off that looks best in-sample ranks below the median out-of-sample. "
+            "The ensemble removes that choice. Its Sharpe is "
+            f"{sr_ens:.2f}, against {sr_single:.2f} for the top-20% single config, "
+            "which is retained below for comparison; see the sub-period stability "
+            "table for the robustness payoff.",
             "",
         ]
     lines += [

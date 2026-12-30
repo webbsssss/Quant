@@ -107,7 +107,8 @@ def run_live_update(no_refresh=False, capture_sentiment=False, universe_label="e
         f"- Strategy: residual-momentum + low-vol"
         f"{', sector-neutral' if cfg.sector_neutral else ''}, long-only, "
         f"{('top-' + str(cfg.max_holdings) + ' (concentrated)') if cfg.max_holdings else 'top 20%'}, "
-        f"12% vol target; monthly rebalance; {cost_tier}-cap costs; net of costs.",
+        f"{f'{cfg.target_vol:.0%} vol target' if cfg.target_vol else 'no volatility overlay'}; "
+        f"monthly rebalance; {cost_tier}-cap costs; net of costs.",
         f"- Provenance: every target below is appended to `{sig_path}` at "
         "generation time and never rewritten - this is the out-of-sample proof.",
         "",

@@ -60,6 +60,7 @@ def main():
     parser.add_argument("--cross-sectional", action="store_true", help="Run the cross-sectional factor strategy (momentum + low-vol) with full benchmark + DSR/PBO report")
     parser.add_argument("--evidence-pack", action="store_true", help="Reproducible evidence pack: canonical strategy + tearsheet + annual/sub-period tables + EVIDENCE.md")
     parser.add_argument("--evidence-universe", type=str, default="extended", choices=["extended", "midsmall"], help="Universe for the evidence pack")
+    parser.add_argument("--evidence-target-vol", type=float, default=None, help="Evidence-pack volatility target. Default: the universe profile's setting (off for midsmall since the Dec 2026 validation, 12%% for extended). 0.12 reproduces the June 2026 mid/small-cap evidence; 0 = off")
     parser.add_argument("--live-update", action="store_true", help="Advance the forward out-of-sample track record (refresh prices, log today's target, update live curve)")
     parser.add_argument("--live-universe", type=str, default="extended", choices=["extended", "midsmall"], help="Universe for the live forward tracker")
     parser.add_argument("--live-no-refresh", action="store_true", help="Live update without network price refresh (use cached data)")
@@ -242,7 +243,8 @@ def main():
     if args.evidence_pack:
         run_evidence_pack(start_date=args.start_date, end_date=args.end_date,
                           universe=args.evidence_universe,
-                          cs_ensemble=(args.cs_ensemble or args.evidence_universe == "midsmall"))
+                          cs_ensemble=(args.cs_ensemble or args.evidence_universe == "midsmall"),
+                          target_vol=args.evidence_target_vol)
 
     # STEP 5f: Forward out-of-sample live update
     if args.live_update:

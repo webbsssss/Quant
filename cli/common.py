@@ -122,6 +122,14 @@ def _live_max_holdings(universe_label, override=None):
     return LIVE_MAX_HOLDINGS.get(universe_label)
 
 
+# Volatility overlay (annualised target) per universe; None = off. The December
+# 2026 validation (docs/VALIDATION_2026_12.md) found that the 12% overlay lowered
+# the mid/small-cap strategy's return and Sharpe in-sample, in the 2009-2018
+# holdout and in the Jul-Dec 2026 forward period, so it is off there. The
+# large/mid-cap setting was not re-tested and is unchanged.
+PROFILE_TARGET_VOL = {"midsmall": None, "extended": 0.12}
+
+
 
 def _strategy_profile(universe_label, max_holdings=None):
     """Canonical (universe -> symbols, cost model, config, tier) for the live
@@ -142,8 +150,8 @@ def _strategy_profile(universe_label, max_holdings=None):
     mh = int(max_holdings) if max_holdings else None
     cfg = CrossSectionalConfig(
         w_momentum=1.0, w_lowvol=1.0, w_reversal=0.0, top_quantile=0.20,
-        long_short=False, target_vol=0.12, use_residual_momentum=True,
-        sector_neutral=sector_neutral, max_holdings=mh,
+        long_short=False, target_vol=PROFILE_TARGET_VOL.get(universe_label, 0.12),
+        use_residual_momentum=True, sector_neutral=sector_neutral, max_holdings=mh,
         max_weight=(max(0.10, 1.0 / mh + 1e-9) if mh else 0.10),
     )
     cost_model = model_for_tier(tier, brokerage_rate=0.0003, segment=Segment.DELIVERY)
